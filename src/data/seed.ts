@@ -115,15 +115,51 @@ export function genererDemo(maintenant: Date) {
     releves.push({ id: `h-cg:${auj}`, pointId: 'h-cg', jour: auj, valeur: -20, fait: true, par: 'e-camille', heure: matin.toISOString() });
   }
 
-  // Ventes des 14 derniers jours (déterministes), journée en cours partielle.
-  const ventes: VenteJour[] = [];
-  const base = [2310, 2650, 1980, 2840, 3420, 3910, 2200, 2480, 2760, 2050, 2990, 3610, 4020, 2350];
-  for (let i = 13; i >= 0; i--) {
-    const jour = j(-i);
-    const plein = base[13 - i] ?? 2500;
-    const part = i === 0 ? Math.min(1, Math.max(0.15, (maintenant.getHours() - 8) / 15)) : 1;
-    ventes.push({ jour, montant: Math.round(plein * part), objectif: 3000 });
-  }
+  const ventes = genererVentes(maintenant);
 
   return { produits, employes, creneaux, pointages, livraisons, points, releves, ventes };
+}
+
+/** Objectif de CA par jour de la semaine (lundi = 0). */
+export const OBJECTIFS_SEMAINE = [2200, 2400, 2600, 2900, 3600, 4000, 2800];
+
+/** Petit bruit déterministe tiré de la date, pour une démo stable d'un chargement à l'autre. */
+function bruit(jour: string): number {
+  let h = 2166136261;
+  for (const c of jour) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return ((h >>> 0) % 1000) / 1000; // 0..1
+}
+
+/** Ventes de démo sur ~13 mois : midi/soir, couverts, journée en cours partielle. */
+export function genererVentes(maintenant: Date, nbJours = 400): VenteJour[] {
+  const auj = jourDe(maintenant);
+  const ventes: VenteJour[] = [];
+  for (let i = nbJours - 1; i >= 0; i--) {
+    const jour = ajouterJours(auj, -i);
+    const dow = (new Date(`${jour}T12:00:00`).getDay() + 6) % 7;
+    const objectif = OBJECTIFS_SEMAINE[dow] ?? 3000;
+    const saison = 1 + 0.12 * Math.sin(((new Date(`${jour}T12:00:00`).getMonth() + 1) / 12) * 2 * Math.PI);
+    const plein = objectif * saison * (0.78 + 0.4 * bruit(jour));
+    let midi = Math.round(plein * (0.42 + 0.08 * bruit(`m${jour}`)));
+    let soir = Math.round(plein - midi);
+    if (i === 0) {
+      const h = maintenant.getHours();
+      if (h < 12) { midi = 0; soir = 0; }
+      else if (h < 15) { midi = Math.round(midi * ((h - 11) / 4)); soir = 0; }
+      else if (h < 19) { soir = 0; }
+      else if (h < 23) { soir = Math.round(soir * ((h - 18) / 5)); }
+    }
+    const ticketMidi = 24 + 6 * bruit(`tm${jour}`);
+    const ticketSoir = 33 + 9 * bruit(`ts${jour}`);
+    ventes.push({
+      jour,
+      montant: midi + soir,
+      objectif,
+      midi,
+      soir,
+      couvertsMidi: Math.round(midi / ticketMidi),
+      couvertsSoir: Math.round(soir / ticketSoir),
+    });
+  }
+  return ventes;
 }

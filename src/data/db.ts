@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Creneau, Employe, Livraison, PointControle, Pointage, Produit, Releve, VenteJour } from './schemas';
-import { genererDemo } from './seed';
+import { genererDemo, genererVentes } from './seed';
 
 interface EvoluxDB extends DBSchema {
   produits: { key: string; value: Produit };
@@ -42,7 +42,7 @@ export function ouvrirDB(nom = 'evolux'): Promise<DB> {
 /** Remplit la base de démonstration au premier lancement (une seule fois). */
 async function amorcer(db: DB) {
   const deja = await db.get('meta', 'amorce');
-  if (deja) return;
+  if (deja) return completerVentes(db);
   const demo = genererDemo(new Date());
   const tx = db.transaction(['produits', 'employes', 'creneaux', 'pointages', 'livraisons', 'points', 'releves', 'ventes', 'meta'], 'readwrite');
   await Promise.all([
@@ -55,7 +55,24 @@ async function amorcer(db: DB) {
     ...demo.releves.map((x) => tx.objectStore('releves').put(x)),
     ...demo.ventes.map((x) => tx.objectStore('ventes').put(x)),
     tx.objectStore('meta').put({ cle: 'amorce', valeur: new Date().toISOString() }),
+    tx.objectStore('meta').put({ cle: 'ventes-v2', valeur: new Date().toISOString() }),
   ]);
+  await tx.done;
+}
+
+/**
+ * Bases créées avant la page Chiffres : elles n'avaient que 14 jours de ventes sans détail.
+ * On ajoute l'historique de démo et le détail midi/soir, sans écraser une saisie manuelle.
+ */
+async function completerVentes(db: DB) {
+  if (await db.get('meta', 'ventes-v2')) return;
+  const tx = db.transaction(['ventes', 'meta'], 'readwrite');
+  const magasin = tx.objectStore('ventes');
+  for (const v of genererVentes(new Date())) {
+    const existante = await magasin.get(v.jour);
+    if (!existante?.saisiLe) await magasin.put(v);
+  }
+  await tx.objectStore('meta').put({ cle: 'ventes-v2', valeur: new Date().toISOString() });
   await tx.done;
 }
 

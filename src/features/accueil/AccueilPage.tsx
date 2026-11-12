@@ -1,9 +1,10 @@
 import { Link } from 'react-router';
-import { CalendarDays, Check, ChevronRight, ClipboardCheck, Package, Truck, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ChevronRight, ClipboardCheck, Package, Truck, type LucideIcon } from 'lucide-react';
 import { services } from '@/data/services';
 import { useData, useMaintenant } from '@/data/useData';
 import { ajouterJours, dateDe, etatControle, euros, jourDe, jourLong, moment, niveauStock, salutation, statutPresence } from '@/data/rules';
 import { Badge, cn, Pastille, Progression, Squelette, TitreSection } from '@/design/ui';
+import { Carnet, type Tache } from './Carnet';
 
 function useTableauDeBord(auj: string) {
   return useData(async () => {
@@ -43,7 +44,6 @@ export function AccueilPage() {
   const enPoste = presences.filter((p) => p.s === 'en-poste');
   const retards = presences.filter((p) => p.s === 'en-retard');
 
-  type Tache = { texte: string; to: string; fait?: boolean; urgent?: boolean };
   const taches: Tache[] = [
     ...retards.map((r) => ({ texte: `${r.e?.prenom ?? '—'} n'a pas pointé (${r.c.debut})`, to: '/planning', urgent: true })),
     ...nonConformes.map((p) => ({ texte: `${p.libelle} hors seuil : action corrective`, to: '/haccp', urgent: true })),
@@ -78,7 +78,7 @@ export function AccueilPage() {
         {/* ─── Chiffre du jour ─── */}
         <section aria-labelledby="ca" className="animate-rise rounded-card bg-surface p-5 shadow-card ring-1 ring-inset ring-line [animation-delay:60ms]">
           <div className="flex items-start justify-between gap-3">
-            <h2 id="ca" className="text-sm font-semibold text-muted">Chiffre du jour</h2>
+            <h2 id="ca" className="text-sm font-semibold text-muted"><Link to="/chiffres" className="hover:text-prune hover:underline">Chiffre du jour →</Link></h2>
             {partObjectif !== null && <Badge ton={partObjectif >= 1 ? 'conforme' : 'marque'}>{Math.round(partObjectif * 100)} % de l'objectif</Badge>}
           </div>
           {ventesJour ? (
@@ -108,7 +108,7 @@ export function AccueilPage() {
 
         {/* ─── À faire ─── */}
         <section aria-labelledby="afaire" className="animate-rise [animation-delay:100ms]">
-          <AFaire taches={taches} restantes={restantes} chargee={!!data} />
+          <Carnet taches={taches} jour={auj} chargee={!!data} />
         </section>
       </div>
 
@@ -165,37 +165,5 @@ function Tuile({ to, icone: Icone, titre, valeur, libelle, urgent, chargee, dela
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
     </Link>
-  );
-}
-
-function AFaire({ taches, restantes, chargee }: { taches: Array<{ texte: string; to: string; fait?: boolean; urgent?: boolean }>; restantes: number; chargee: boolean }) {
-  return (
-    <div className="h-full rounded-card bg-surface shadow-card ring-1 ring-inset ring-line">
-      <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
-        <h2 id="afaire" className="font-semibold text-craie">À faire aujourd'hui</h2>
-        {chargee && <Badge ton={restantes ? 'afaire' : 'conforme'}>{restantes ? `${restantes} restante${restantes > 1 ? 's' : ''}` : 'Terminé'}</Badge>}
-      </div>
-      <ul className="divide-y divide-line">
-        {!chargee && <li className="p-4"><Squelette className="h-32" /></li>}
-        {chargee && taches.length === 0 && <li className="px-5 py-6 text-sm text-muted">Tout est fait. Bon service !</li>}
-        {taches.map((t) => (
-          <li key={t.texte}>
-            <Link to={t.to} className="flex min-h-12 items-center gap-3 px-5 py-2.5 transition-colors hover:bg-creme">
-              <span
-                aria-hidden
-                className={cn('inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] ring-[1.5px] ring-inset', t.fait ? 'bg-prune text-white ring-prune' : 'ring-line-strong')}
-              >
-                {t.fait && <Check className="size-3" strokeWidth={3} />}
-              </span>
-              <span className={cn('min-w-0 flex-1 truncate text-[0.9375rem]', t.fait ? 'text-muted line-through' : 'text-craie')}>
-                {t.texte}
-                <span className="sr-only">{t.fait ? ' (fait)' : t.urgent ? ' (urgent)' : ''}</span>
-              </span>
-              {t.urgent && !t.fait && <Badge ton="alerte">Urgent</Badge>}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

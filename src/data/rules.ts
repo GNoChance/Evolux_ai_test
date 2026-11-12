@@ -1,5 +1,5 @@
 /** Règles métier pures : aucune dépendance au stockage, testées dans rules.test.ts. */
-import type { Creneau, Heure, Jour, PointControle, Pointage, Produit, Releve } from './schemas';
+import type { Creneau, Heure, Jour, PointControle, Pointage, Produit, Releve, VenteJour } from './schemas';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -90,6 +90,90 @@ export function etatControle(point: PointControle, releve: Releve | undefined): 
 /** On peut saisir aujourd'hui et les jours passés, jamais le futur. */
 export function jourSaisissable(jour: Jour, aujourdhui: Jour): boolean {
   return jour <= aujourdhui;
+}
+
+// ─── Chiffres ───
+export type Periode = 'jour' | 'semaine' | 'mois';
+
+export interface Bornes {
+  debut: Jour;
+  fin: Jour;
+  /** Dernier jour pris en compte (aujourd'hui si la période est en cours). */
+  aDate: Jour;
+  /** Même nombre de jours sur la période précédente, pour une comparaison juste. */
+  precedente: { debut: Jour; fin: Jour };
+}
+
+function finDeMois(jour: Jour): Jour {
+  const d = dateDe(jour);
+  return jourDe(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+}
+
+export function bornesPeriode(periode: Periode, reference: Jour, aujourdhui: Jour): Bornes {
+  let debut: Jour;
+  let fin: Jour;
+  let debutPrec: Jour;
+  if (periode === 'jour') {
+    debut = fin = reference;
+    debutPrec = ajouterJours(reference, -7); // même jour la semaine d'avant
+  } else if (periode === 'semaine') {
+    debut = lundiDe(reference);
+    fin = ajouterJours(debut, 6);
+    debutPrec = ajouterJours(debut, -7);
+  } else {
+    const d = dateDe(reference);
+    debut = jourDe(new Date(d.getFullYear(), d.getMonth(), 1));
+    fin = finDeMois(debut);
+    debutPrec = jourDe(new Date(d.getFullYear(), d.getMonth() - 1, 1));
+  }
+  const aDate = fin > aujourdhui ? (debut > aujourdhui ? debut : aujourdhui) : fin;
+  const ecoules = Math.round((dateDe(aDate).getTime() - dateDe(debut).getTime()) / 86_400_000);
+  const finPrecMax = periode === 'mois' ? finDeMois(debutPrec) : ajouterJours(debutPrec, periode === 'jour' ? 0 : 6);
+  const finPrec = ajouterJours(debutPrec, ecoules) > finPrecMax ? finPrecMax : ajouterJours(debutPrec, ecoules);
+  return { debut, fin, aDate, precedente: { debut: debutPrec, fin: finPrec } };
+}
+
+export function decalerPeriode(periode: Periode, reference: Jour, sens: 1 | -1): Jour {
+  if (periode === 'jour') return ajouterJours(reference, sens);
+  if (periode === 'semaine') return ajouterJours(reference, 7 * sens);
+  const d = dateDe(reference);
+  return jourDe(new Date(d.getFullYear(), d.getMonth() + sens, 1));
+}
+
+export interface Synthese {
+  ca: number;
+  midi: number;
+  soir: number;
+  objectif: number;
+  couverts: number;
+  couvertsMidi: number;
+  couvertsSoir: number;
+  /** null quand il n'y a aucun couvert. */
+  ticketMoyen: number | null;
+}
+
+export function synthese(ventes: Array<Pick<VenteJour, 'montant' | 'objectif' | 'midi' | 'soir' | 'couvertsMidi' | 'couvertsSoir'>>): Synthese {
+  const s = { ca: 0, midi: 0, soir: 0, objectif: 0, couvertsMidi: 0, couvertsSoir: 0 };
+  for (const v of ventes) {
+    s.ca += v.montant;
+    s.midi += v.midi ?? 0;
+    s.soir += v.soir ?? 0;
+    s.objectif += v.objectif;
+    s.couvertsMidi += v.couvertsMidi ?? 0;
+    s.couvertsSoir += v.couvertsSoir ?? 0;
+  }
+  const couverts = s.couvertsMidi + s.couvertsSoir;
+  return { ...s, couverts, ticketMoyen: couverts ? s.ca / couverts : null };
+}
+
+/** Évolution relative (0,12 = +12 %). null si la base est nulle. */
+export function evolution(actuel: number, precedent: number): number | null {
+  return precedent ? (actuel - precedent) / precedent : null;
+}
+
+export function pourcent(r: number): string {
+  const n = Math.round(Math.abs(r) * 100);
+  return `${n === 0 ? '' : r > 0 ? '+' : '−'}${n} %`;
 }
 
 // ─── Format ───

@@ -89,8 +89,21 @@ export interface Releve {
 
 export interface VenteJour {
   jour: Jour; // clé
-  montant: number; // € TTC
+  montant: number; // € TTC, = midi + soir quand le détail est saisi
   objectif: number;
+  midi?: number; // € TTC
+  soir?: number; // € TTC
+  couvertsMidi?: number;
+  couvertsSoir?: number;
+  saisiLe?: string; // ISO, dernière saisie manuelle
+}
+
+export interface SaisieCA {
+  jour: Jour;
+  midi: number;
+  soir: number;
+  couvertsMidi: number;
+  couvertsSoir: number;
 }
 
 export const ZONES: Record<Zone, string> = {

@@ -4,7 +4,8 @@
  */
 import { ouvrirDB, type DB } from './db';
 import { dateDe, jourDe, lundiDe, ajouterJours } from './rules';
-import type { Creneau, Employe, Id, Jour, Livraison, PointControle, Pointage, Produit, Releve, VenteJour } from './schemas';
+import type { Creneau, Employe, Id, Jour, Livraison, PointControle, Pointage, Produit, Releve, SaisieCA, VenteJour } from './schemas';
+import { OBJECTIFS_SEMAINE } from './seed';
 
 export interface StockService {
   lister(): Promise<Produit[]>;
@@ -30,6 +31,10 @@ export interface HaccpService {
 }
 export interface VentesService {
   derniersJours(n: number, jour: Jour): Promise<VenteJour[]>;
+  /** Un enregistrement par jour de debut à fin inclus (0 € si rien de saisi). */
+  periode(debut: Jour, fin: Jour): Promise<VenteJour[]>;
+  /** Saisie du CA midi/soir et des couverts. Refuse les jours à venir. */
+  enregistrer(s: SaisieCA, maintenant?: Date): Promise<void>;
 }
 export interface Services {
   stock: StockService;
@@ -140,10 +145,39 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         const d = await db();
         const jours = Array.from({ length: n }, (_, i) => ajouterJours(jour, i - n + 1));
         const v = await Promise.all(jours.map((j) => d.get('ventes', j)));
-        return jours.map((j, i) => v[i] ?? { jour: j, montant: 0, objectif: 3000 });
+        return jours.map((j, i) => v[i] ?? { jour: j, montant: 0, objectif: objectifDu(j) });
+      },
+      async periode(debut, fin) {
+        const d = await db();
+        const jours: Jour[] = [];
+        for (let j = debut; j <= fin; j = ajouterJours(j, 1)) jours.push(j);
+        const v = await Promise.all(jours.map((j) => d.get('ventes', j)));
+        return jours.map((j, i) => v[i] ?? { jour: j, montant: 0, objectif: objectifDu(j) });
+      },
+      async enregistrer(s, maintenant = new Date()) {
+        if (s.jour > jourDe(maintenant)) throw new Error('On ne peut pas saisir le CA d\'un jour à venir.');
+        const valeurs = [s.midi, s.soir, s.couvertsMidi, s.couvertsSoir];
+        if (valeurs.some((n) => !Number.isFinite(n) || n < 0)) throw new Error('Entre des montants positifs ou nuls.');
+        const d = await db();
+        const avant = await d.get('ventes', s.jour);
+        await d.put('ventes', {
+          jour: s.jour,
+          objectif: avant?.objectif ?? objectifDu(s.jour),
+          midi: s.midi,
+          soir: s.soir,
+          montant: Math.round((s.midi + s.soir) * 100) / 100,
+          couvertsMidi: Math.round(s.couvertsMidi),
+          couvertsSoir: Math.round(s.couvertsSoir),
+          saisiLe: maintenant.toISOString(),
+        });
+        signaler();
       },
     },
   };
+}
+
+function objectifDu(jour: Jour): number {
+  return OBJECTIFS_SEMAINE[(dateDe(jour).getDay() + 6) % 7] ?? 3000;
 }
 
 export const services: Services = servicesLocaux();

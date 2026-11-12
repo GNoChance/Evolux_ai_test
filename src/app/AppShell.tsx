@@ -1,7 +1,7 @@
 import { useEffect, useState, type ButtonHTMLAttributes } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { deconnecter, estConnecte } from './session';
-import { CalendarDays, ClipboardCheck, House, LogOut, Package, Truck, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ChartColumnBig, ClipboardCheck, House, LogOut, Package, Truck, type LucideIcon } from 'lucide-react';
 import { cn, Logo } from '@/design/ui';
 import { ETABLISSEMENT } from '@/data/seed';
 import { Notifications } from '@/pwa/Notifications';
@@ -12,6 +12,7 @@ export const NAVIGATION: Array<{ to: string; label: string; court: string; icone
   { to: '/reception', label: 'Réception', court: 'Réception', icone: Truck },
   { to: '/planning', label: 'Planning & pointage', court: 'Planning', icone: CalendarDays },
   { to: '/haccp', label: 'HACCP', court: 'HACCP', icone: ClipboardCheck },
+  { to: '/chiffres', label: 'Chiffres', court: 'Chiffres', icone: ChartColumnBig },
 ];
 
 function useEnLigne() {

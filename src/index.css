@@ -15,7 +15,7 @@
   /* creme = fond de page, surface = cartes. */
   --color-creme: #f6f6f2;
   --color-surface: #ffffff;
-  --color-carnet: #ffffff;
+  --color-carnet: #fffcf4;
   --color-craie: #1c1b1d;
   --color-muted: #64646c;
   --color-line: #e4e4e7;
@@ -33,6 +33,8 @@
   --font-display: 'Open Sauce One', 'DM Sans Variable', system-ui, sans-serif;
   --font-sans: 'DM Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  /* Réservée aux carnets de l'accueil. */
+  --font-hand: 'Caveat', 'Segoe Print', cursive;
 
   --radius-badge: 6px;
   --radius-field: 8px;
@@ -71,6 +73,49 @@
     from { opacity: 0; }
     to { opacity: 1; }
   }
+}
+
+/* ───────────── Carnets (accueil) : la seule touche « papier » de la DA sobre ───────────── */
+@keyframes carnet-pose {
+  0% { opacity: 0; transform: translateY(-28px) rotate(var(--penche, -2deg)) scale(1.03); }
+  60% { opacity: 1; transform: translateY(4px) rotate(calc(var(--penche, -2deg) * -0.35)) scale(1); }
+  80% { transform: translateY(-2px) rotate(calc(var(--penche, -2deg) * 0.15)); }
+  100% { opacity: 1; transform: translateY(0) rotate(0deg); }
+}
+@keyframes ligne-ecrite {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes encre {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes rature {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes barre-monte {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@utility animate-carnet-pose {
+  animation: carnet-pose 720ms var(--ease-out-soft) both;
+}
+@utility animate-ligne {
+  animation: ligne-ecrite 360ms var(--ease-out-soft) both;
+}
+/* Trait dessiné au feutre : le chemin doit avoir pathLength="1". */
+@utility trait-encre {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: encre 380ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+@utility trait-rature {
+  transform-origin: left center;
+  animation: rature 420ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+@utility barre-monte {
+  transform-origin: bottom;
+  animation: barre-monte 600ms var(--ease-out-soft) both;
 }
 
 /* Utilitaires de marque */
