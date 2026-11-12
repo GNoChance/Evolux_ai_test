@@ -1,0 +1,144 @@
+@import 'tailwindcss';
+
+/* ───────────── DA Evolux 2026 « Prune », version sobre ─────────────
+   Base neutre du logiciel Evolux-AI (gris clair, cartes blanches, encre) ; le prune n'est qu'un accent.
+   Toute valeur visuelle passe par ces tokens : pas de valeur magique dans les composants. */
+@theme {
+  --color-*: initial;
+  --color-prune: #830034;
+  --color-prune-dark: #5e0025;
+  --color-prune-soft: #f6e9ee;
+  /* Ambre : « à faire », avertissement. */
+  --color-orange: #d97706;
+  --color-orange-soft: #fef3c7;
+  --color-ambre: #92400e;
+  /* creme = fond de page, surface = cartes. */
+  --color-creme: #f6f6f2;
+  --color-surface: #ffffff;
+  --color-carnet: #ffffff;
+  --color-craie: #1c1b1d;
+  --color-muted: #64646c;
+  --color-line: #e4e4e7;
+  --color-line-strong: #d4d4d8;
+  /* olive = conforme, brique = alerte. */
+  --color-olive: #065f46;
+  --color-olive-soft: #d1fae5;
+  --color-brique: #b91c1c;
+  --color-brique-soft: #fee2e2;
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-charcoal: #111210;
+
+  --font-display: 'Open Sauce One', 'DM Sans Variable', system-ui, sans-serif;
+  --font-sans: 'DM Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --radius-badge: 6px;
+  --radius-field: 8px;
+  --radius-card: 12px;
+  --radius-sheet: 16px;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-panel: 0 8px 24px rgb(0 0 0 / 0.08);
+
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.3;
+  --text-hero: clamp(1.75rem, 5vw, 2.25rem);
+  --text-hero--line-height: 1.15;
+
+  --breakpoint-desk: 900px;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise 420ms var(--ease-out-soft) both;
+  --animate-ticket-in: ticket-in 520ms var(--ease-out-soft) both;
+  --animate-sheet-in: sheet-in 380ms var(--ease-out-soft) both;
+  --animate-fade-in: fade-in 240ms ease-out both;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes ticket-in {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes sheet-in {
+    from { transform: translateY(100%); }
+    to { transform: none; }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
+/* Utilitaires de marque */
+@utility eyebrow {
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  line-height: var(--text-label--line-height);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    background: var(--color-creme);
+  }
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+  body {
+    min-height: 100dvh;
+    background: var(--color-creme);
+    color: var(--color-craie);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Safari iOS zoome sous 16 px : on l'interdit sur tous les champs. */
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1rem);
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-prune);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-prune-soft);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
+}

@@ -1,0 +1,129 @@
+/**
+ * Données de démonstration, regroupées ici et nulle part ailleurs.
+ * Les dates sont calculées à partir d'aujourd'hui pour que la démo reste vivante.
+ * Aucun nom de client réel.
+ */
+import { ajouterJours, jourDe, lundiDe } from './rules';
+import type { Creneau, Employe, Livraison, PointControle, Pointage, Produit, Releve, VenteJour } from './schemas';
+
+export const ETABLISSEMENT = { nom: 'Le Comptoir', initiales: 'LC' };
+
+export function genererDemo(maintenant: Date) {
+  const auj = jourDe(maintenant);
+  const j = (n: number) => ajouterJours(auj, n);
+
+  const produits: Produit[] = [
+    { id: 'p-creme', nom: 'Crème liquide 35 %', zone: 'chambre-froide', unite: 'L', quantite: 1, seuil: 3, prixAchat: 4.2, dlc: j(6) },
+    { id: 'p-beurre', nom: 'Beurre doux', zone: 'chambre-froide', unite: 'kg', quantite: 0.5, seuil: 2, prixAchat: 9.8, dlc: j(20) },
+    { id: 'p-boeuf', nom: 'Filet de bœuf', zone: 'chambre-froide', unite: 'kg', quantite: 4.2, seuil: 2, prixAchat: 38, dlc: j(3) },
+    { id: 'p-saumon', nom: 'Saumon frais', zone: 'chambre-froide', unite: 'kg', quantite: 3, seuil: 1.5, prixAchat: 24, dlc: j(1) },
+    { id: 'p-mozza', nom: 'Mozzarella di bufala', zone: 'chambre-froide', unite: 'pièce', quantite: 24, seuil: 10, prixAchat: 1.9, dlc: j(7) },
+    { id: 'p-oeufs', nom: 'Œufs plein air', zone: 'chambre-froide', unite: 'pièce', quantite: 90, seuil: 60, prixAchat: 0.32, dlc: j(14) },
+    { id: 'p-farine', nom: 'Farine T55', zone: 'sec', unite: 'kg', quantite: 18, seuil: 10, prixAchat: 0.9 },
+    { id: 'p-huile', nom: 'Huile d\'olive', zone: 'sec', unite: 'L', quantite: 6, seuil: 5, prixAchat: 8.5 },
+    { id: 'p-riz', nom: 'Riz arborio', zone: 'sec', unite: 'kg', quantite: 3, seuil: 4, prixAchat: 3.4 },
+    { id: 'p-frites', nom: 'Frites 9 mm', zone: 'surgele', unite: 'kg', quantite: 22, seuil: 10, prixAchat: 2.1 },
+    { id: 'p-glace', nom: 'Glace vanille', zone: 'surgele', unite: 'L', quantite: 5, seuil: 3, prixAchat: 6.4 },
+    { id: 'p-eau', nom: 'Eau pétillante 1 L', zone: 'boissons', unite: 'pièce', quantite: 36, seuil: 24, prixAchat: 0.7 },
+    { id: 'p-vin', nom: 'Côtes-du-Rhône rouge', zone: 'boissons', unite: 'pièce', quantite: 14, seuil: 12, prixAchat: 7.5 },
+  ];
+
+  const employes: Employe[] = [
+    { id: 'e-camille', prenom: 'Camille', poste: 'Cuisine' },
+    { id: 'e-yanis', prenom: 'Yanis', poste: 'Salle' },
+    { id: 'e-ines', prenom: 'Inès', poste: 'Cuisine' },
+    { id: 'e-lucas', prenom: 'Lucas', poste: 'Plonge' },
+    { id: 'e-sarah', prenom: 'Sarah', poste: 'Salle' },
+    { id: 'e-malik', prenom: 'Malik', poste: 'Gérance' },
+  ];
+
+  // Semaine type, du lundi au dimanche.
+  const lundi = lundiDe(auj);
+  const modele: Array<[string, string, string, Employe['poste'], number[]]> = [
+    ['e-camille', '09:00', '15:00', 'Cuisine', [0, 1, 2, 3, 4]],
+    ['e-yanis', '11:00', '15:00', 'Salle', [0, 1, 2, 3, 4, 5]],
+    ['e-ines', '17:00', '23:00', 'Cuisine', [1, 2, 3, 4, 5]],
+    ['e-lucas', '18:00', '23:30', 'Plonge', [2, 3, 4, 5, 6]],
+    ['e-sarah', '18:00', '23:00', 'Salle', [0, 2, 3, 4, 5, 6]],
+    ['e-malik', '10:00', '19:00', 'Gérance', [0, 1, 2, 3, 4]],
+  ];
+  const creneaux: Creneau[] = [];
+  for (const [employeId, debut, fin, poste, jours] of modele) {
+    for (const d of jours) {
+      const jour = ajouterJours(lundi, d);
+      creneaux.push({ id: `c-${employeId}-${jour}`, employeId, jour, debut, fin, poste });
+    }
+  }
+
+  // Pointages du jour pour les créneaux déjà commencés (sauf un retard, pour la démo).
+  const pointages: Pointage[] = [];
+  for (const c of creneaux.filter((c) => c.jour === auj)) {
+    const [h, m] = c.debut.split(':').map(Number) as [number, number];
+    const debut = new Date(maintenant); debut.setHours(h, m, 0, 0);
+    if (debut.getTime() > maintenant.getTime()) continue;
+    if (c.employeId === 'e-ines') continue; // retard de démonstration
+    const arrivee = new Date(debut.getTime() - 4 * 60_000);
+    pointages.push({ id: `pt-${c.employeId}-${auj}`, employeId: c.employeId, jour: auj, arrivee: arrivee.toISOString() });
+  }
+
+  const livraisons: Livraison[] = [
+    {
+      id: 'l-primeur', fournisseur: 'Primeur du marché', jour: auj, heurePrevue: '15:30', statut: 'attendue',
+      lignes: [
+        { produitId: 'p-creme', nom: 'Crème liquide 35 %', unite: 'L', attendu: 6 },
+        { produitId: 'p-beurre', nom: 'Beurre doux', unite: 'kg', attendu: 3 },
+        { produitId: 'p-oeufs', nom: 'Œufs plein air', unite: 'pièce', attendu: 60 },
+        { produitId: 'p-mozza', nom: 'Mozzarella di bufala', unite: 'pièce', attendu: 12 },
+      ],
+    },
+    {
+      id: 'l-epicerie', fournisseur: 'Épicerie fine', jour: auj, heurePrevue: '10:00', statut: 'controlee', recuPar: 'e-malik',
+      controleeA: new Date(maintenant.getTime() - 3 * 3_600_000).toISOString(),
+      lignes: [
+        { produitId: 'p-huile', nom: 'Huile d\'olive', unite: 'L', attendu: 6, recu: 6, conforme: true },
+        { produitId: 'p-farine', nom: 'Farine T55', unite: 'kg', attendu: 10, recu: 10, conforme: true },
+      ],
+    },
+    {
+      id: 'l-boissons', fournisseur: 'Cave & boissons', jour: j(1), heurePrevue: '09:30', statut: 'attendue',
+      lignes: [
+        { produitId: 'p-eau', nom: 'Eau pétillante 1 L', unite: 'pièce', attendu: 48 },
+        { produitId: 'p-vin', nom: 'Côtes-du-Rhône rouge', unite: 'pièce', attendu: 24 },
+      ],
+    },
+  ];
+
+  const points: PointControle[] = [
+    { id: 'h-cf1', libelle: 'Chambre froide positive', zone: 'Cuisine', type: 'temperature', min: 0, max: 4, moment: 'ouverture' },
+    { id: 'h-cf2', libelle: 'Frigo du passe', zone: 'Cuisine', type: 'temperature', min: 0, max: 4, moment: 'ouverture' },
+    { id: 'h-cg', libelle: 'Congélateur', zone: 'Réserve', type: 'temperature', max: -18, moment: 'ouverture' },
+    { id: 'h-vitrine', libelle: 'Vitrine desserts', zone: 'Salle', type: 'temperature', min: 0, max: 4, moment: 'service' },
+    { id: 'h-plan', libelle: 'Plans de travail désinfectés', zone: 'Cuisine', type: 'tache', moment: 'service' },
+    { id: 'h-huile', libelle: 'Contrôle huile de friture', zone: 'Cuisine', type: 'tache', moment: 'service' },
+    { id: 'h-sol', libelle: 'Sols lavés', zone: 'Cuisine', type: 'tache', moment: 'fermeture' },
+    { id: 'h-poub', libelle: 'Poubelles sorties et lavées', zone: 'Extérieur', type: 'tache', moment: 'fermeture' },
+  ];
+
+  const releves: Releve[] = [];
+  const hier = j(-1);
+  for (const p of points) {
+    releves.push({ id: `${p.id}:${hier}`, pointId: p.id, jour: hier, fait: true, par: 'e-camille', heure: new Date(maintenant.getTime() - 86_400_000).toISOString(), ...(p.type === 'temperature' ? { valeur: p.max === -18 ? -21 : 3 } : {}) });
+  }
+  const matin = new Date(maintenant); matin.setHours(9, 12, 0, 0);
+  if (maintenant.getHours() >= 9) {
+    releves.push({ id: `h-cf1:${auj}`, pointId: 'h-cf1', jour: auj, valeur: 3, fait: true, par: 'e-camille', heure: matin.toISOString() });
+    releves.push({ id: `h-cg:${auj}`, pointId: 'h-cg', jour: auj, valeur: -20, fait: true, par: 'e-camille', heure: matin.toISOString() });
+  }
+
+  // Ventes des 14 derniers jours (déterministes), journée en cours partielle.
+  const ventes: VenteJour[] = [];
+  const base = [2310, 2650, 1980, 2840, 3420, 3910, 2200, 2480, 2760, 2050, 2990, 3610, 4020, 2350];
+  for (let i = 13; i >= 0; i--) {
+    const jour = j(-i);
+    const plein = base[13 - i] ?? 2500;
+    const part = i === 0 ? Math.min(1, Math.max(0.15, (maintenant.getHours() - 8) / 15)) : 1;
+    ventes.push({ jour, montant: Math.round(plein * part), objectif: 3000 });
+  }
+
+  return { produits, employes, creneaux, pointages, livraisons, points, releves, ventes };
+}
