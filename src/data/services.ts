@@ -4,7 +4,25 @@
  */
 import { ouvrirDB, type DB } from './db';
 import { dateDe, jourDe, lundiDe, ajouterJours } from './rules';
-import type { Creneau, Employe, Id, Jour, Livraison, PointControle, Pointage, Produit, Releve, SaisieCA, VenteJour } from './schemas';
+import { creneauxDisponibles, normaliserTelephone, serviceDe, verifierDemande } from './reservations';
+import type {
+  CreneauDispo,
+  Creneau,
+  DemandeReservation,
+  Employe,
+  Id,
+  Jour,
+  Livraison,
+  Origine,
+  PointControle,
+  Pointage,
+  Produit,
+  Releve,
+  Reservation,
+  SaisieCA,
+  StatutReservation,
+  VenteJour,
+} from './schemas';
 import { OBJECTIFS_SEMAINE } from './seed';
 
 export interface StockService {
@@ -36,21 +54,62 @@ export interface VentesService {
   /** Saisie du CA midi/soir et des couverts. Refuse les jours à venir. */
   enregistrer(s: SaisieCA, maintenant?: Date): Promise<void>;
 }
+export interface ReservationsService {
+  /** Réservations d'un jour, triées par heure puis par date de création. */
+  duJour(jour: Jour): Promise<Reservation[]>;
+  /** Couverts réservés (hors annulées, midi + soir) pour chaque jour de debut à fin inclus. */
+  couvertsParJour(debut: Jour, fin: Jour): Promise<Record<Jour, number>>;
+  disponibilites(jour: Jour, personnes: number, origine: Origine, maintenant?: Date): Promise<CreneauDispo[]>;
+  /** Revérifie la demande dans la transaction d'écriture ; rejette avec un message affichable. */
+  reserver(d: DemandeReservation, maintenant?: Date): Promise<Reservation>;
+  changerStatut(id: Id, statut: StatutReservation): Promise<void>;
+  marquerVues(ids: Id[], maintenant?: Date): Promise<void>;
+}
 export interface Services {
   stock: StockService;
   equipe: EquipeService;
   reception: ReceptionService;
   haccp: HaccpService;
   ventes: VentesService;
+  reservations: ReservationsService;
 }
 
-// ─── Bus de changement : les écrans se rafraîchissent après chaque écriture ───
+// ─── Bus de changement : les écrans se rafraîchissent après chaque écriture, ───
+// ─── y compris celles des autres onglets (BroadcastChannel, même origine).   ───
+type MessageCanal = { type: 'change' } | { type: 'reservation'; reservation: Reservation };
 const bus = new EventTarget();
+const nouvelles = new Set<(r: Reservation) => void>();
+let canal: BroadcastChannel | null | undefined;
+
+function leCanal(): BroadcastChannel | null {
+  if (canal !== undefined) return canal;
+  if (typeof BroadcastChannel === 'undefined') return (canal = null);
+  canal = new BroadcastChannel('evolux');
+  canal.onmessage = (e: MessageEvent<MessageCanal>) => {
+    bus.dispatchEvent(new Event('change'));
+    if (e.data?.type === 'reservation') for (const fn of nouvelles) fn(e.data.reservation);
+  };
+  // Node (tests) : ne pas retenir le processus.
+  (canal as BroadcastChannel & { unref?: () => void }).unref?.();
+  return canal;
+}
+const diffuser = (m: MessageCanal) => leCanal()?.postMessage(m);
+
 export const surChangement = (fn: () => void) => {
+  leCanal();
   bus.addEventListener('change', fn);
   return () => bus.removeEventListener('change', fn);
 };
-const signaler = () => bus.dispatchEvent(new Event('change'));
+/** Réservation en ligne créée dans un autre onglet (le module intégré au site du resto). */
+export const surNouvelleReservation = (fn: (r: Reservation) => void) => {
+  leCanal();
+  nouvelles.add(fn);
+  return () => void nouvelles.delete(fn);
+};
+const signaler = () => {
+  bus.dispatchEvent(new Event('change'));
+  diffuser({ type: 'change' });
+};
 
 // ─── Implémentation locale (IndexedDB) ───
 export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Services {
@@ -170,6 +229,71 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
           couvertsSoir: Math.round(s.couvertsSoir),
           saisiLe: maintenant.toISOString(),
         });
+        signaler();
+      },
+    },
+    reservations: {
+      async duJour(jour) {
+        const rs = await (await db()).getAllFromIndex('reservations', 'jour', jour);
+        return rs.sort((a, b) => a.heure.localeCompare(b.heure) || a.creeeLe.localeCompare(b.creeeLe));
+      },
+      async couvertsParJour(debut, fin) {
+        const d = await db();
+        const res: Record<Jour, number> = {};
+        for (let j = debut; j <= fin; j = ajouterJours(j, 1)) {
+          const rs = await d.getAllFromIndex('reservations', 'jour', j);
+          res[j] = rs.filter((r) => r.statut !== 'annulee').reduce((s, r) => s + r.personnes, 0);
+        }
+        return res;
+      },
+      async disponibilites(jour, personnes, origine, maintenant = new Date()) {
+        const rs = await (await db()).getAllFromIndex('reservations', 'jour', jour);
+        return creneauxDisponibles(jour, personnes, rs, maintenant, origine);
+      },
+      async reserver(dem, maintenant = new Date()) {
+        const tx = (await db()).transaction('reservations', 'readwrite');
+        const existantes = await tx.store.index('jour').getAll(dem.jour);
+        const erreur = verifierDemande(dem, existantes, maintenant);
+        if (erreur) {
+          tx.abort();
+          await tx.done.catch(() => undefined);
+          throw new Error(erreur);
+        }
+        const note = dem.note?.trim();
+        const r: Reservation = {
+          id: `r-${crypto.randomUUID()}`,
+          jour: dem.jour,
+          heure: dem.heure,
+          service: serviceDe(dem.heure)!,
+          personnes: dem.personnes,
+          nom: dem.nom.trim(),
+          telephone: normaliserTelephone(dem.telephone),
+          ...(note ? { note } : {}),
+          statut: 'confirmee',
+          origine: dem.origine,
+          creeeLe: maintenant.toISOString(),
+        };
+        await tx.store.put(r);
+        await tx.done;
+        bus.dispatchEvent(new Event('change'));
+        diffuser(r.origine === 'en-ligne' ? { type: 'reservation', reservation: r } : { type: 'change' });
+        return r;
+      },
+      async changerStatut(id, statut) {
+        const d = await db();
+        const r = await d.get('reservations', id);
+        if (!r) throw new Error('Réservation introuvable');
+        await d.put('reservations', { ...r, statut });
+        signaler();
+      },
+      async marquerVues(ids, maintenant = new Date()) {
+        if (!ids.length) return;
+        const tx = (await db()).transaction('reservations', 'readwrite');
+        for (const id of ids) {
+          const r = await tx.store.get(id);
+          if (r && !r.vueLe) await tx.store.put({ ...r, vueLe: maintenant.toISOString() });
+        }
+        await tx.done;
         signaler();
       },
     },
