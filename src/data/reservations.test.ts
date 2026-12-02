@@ -41,16 +41,16 @@ it('serviceDe', () => {
   expect(serviceDe('12:15')).toBeNull();
 });
 
-it('couvertsReserves ignore les annulées, compte venue et no-show', () => {
+it('couvertsReserves ignore les annulées et les absentes, compte les terminées', () => {
   const rs = [
     r({ personnes: 4 }),
     r({ personnes: 2, statut: 'annulee' }),
-    r({ personnes: 3, statut: 'no-show' }),
-    r({ personnes: 5, statut: 'venue' }),
+    r({ personnes: 3, statut: 'absente' }),
+    r({ personnes: 5, statut: 'terminee' }),
     r({ personnes: 6, service: 'soir', heure: '20:00' }),
     r({ personnes: 7, jour: '2026-12-05' }),
   ];
-  expect(couvertsReserves(rs, auj, 'midi')).toBe(12);
+  expect(couvertsReserves(rs, auj, 'midi')).toBe(9);
 });
 
 describe('creneauxDisponibles en ligne', () => {

@@ -3,8 +3,8 @@
  * on écrit une autre implémentation de `Services` sans toucher aux composants.
  */
 import { ouvrirDB, type DB } from './db';
-import { creneauxDisponibles, normaliserEmail, normaliserTelephone, serviceDe, verifierDemande } from './reservations';
-import { ERREURS_PLAN, tablesPour } from './plan';
+import { creneauxDisponibles, ERREURS_SERVICE, LIBELLES_STATUT, normaliserEmail, normaliserTelephone, serviceDe, transitionOk, verifierDemande } from './reservations';
+import { capacite, ERREURS_PLAN, tablesLibresPour } from './plan';
 import { CLIENT_SUPPRIME, ERREUR_CLIENT_A_VENIR, fichesClients, statsClients, type FicheClient, type StatsClient } from './clients';
 import type {
   CreneauDispo,
@@ -84,9 +84,14 @@ export interface ReservationsService {
   disponibilites(jour: Jour, personnes: number, origine: Origine, maintenant?: Date): Promise<CreneauDispo[]>;
   /** Revérifie la demande dans la transaction d'écriture ; rejette avec un message affichable. */
   reserver(d: DemandeReservation, maintenant?: Date): Promise<Reservation>;
-  changerStatut(id: Id, statut: StatutReservation): Promise<void>;
-  /** Pose la réservation sur une table (null : l'en retire). Revérifie taille et chevauchement à l'écriture. */
-  placer(id: Id, tableId: Id | null): Promise<void>;
+  /** Fait avancer la réservation (transitions du service) ; date l'étape et la note dans l'historique. */
+  changerStatut(id: Id, statut: StatutReservation, options?: { motif?: string }, maintenant?: Date): Promise<void>;
+  /** Correction (bouton « Annuler » de la notification) : remet le statut précédent, même depuis un statut final. */
+  revenir(id: Id, statut: StatutReservation, maintenant?: Date): Promise<void>;
+  /** Pose la réservation sur une ou plusieurs tables ([] : l'en retire). Revérifie places et chevauchements à l'écriture. */
+  placer(id: Id, tableIds: Id[], maintenant?: Date): Promise<void>;
+  /** Client sans réservation, installé tout de suite sur une table libre, pendant un service. */
+  passage(p: { personnes: number; nom?: string; tableId: Id }, maintenant?: Date): Promise<Reservation>;
   marquerVues(ids: Id[], maintenant?: Date): Promise<void>;
 }
 export interface ClientsService {
@@ -197,6 +202,15 @@ const signaler = () => {
   bus.dispatchEvent(new Event('change'));
   diffuser({ type: 'change' });
 };
+
+/** Ajoute une ligne à l'historique d'une réservation. */
+const noter = (r: Reservation, texte: string, maintenant: Date) => [...(r.historique ?? []), { a: maintenant.toISOString(), texte }];
+/** Abandonne la transaction et rejette avec un message affichable. */
+async function echouer(tx: { abort: () => void; done: Promise<unknown> }, message: string): Promise<never> {
+  tx.abort();
+  await tx.done.catch(() => undefined);
+  throw new Error(message);
+}
 
 // ─── Implémentation locale (IndexedDB) ───
 export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Services {
@@ -401,6 +415,7 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
           statut: 'confirmee',
           origine: dem.origine,
           creeeLe: maintenant.toISOString(),
+          historique: [{ a: maintenant.toISOString(), texte: 'Réservation créée' }],
         };
         await tx.store.put(r);
         await tx.done;
@@ -408,36 +423,91 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         diffuser(r.origine === 'en-ligne' ? { type: 'reservation', reservation: r } : { type: 'change' });
         return r;
       },
-      async changerStatut(id, statut) {
-        const d = await db();
-        const r = await d.get('reservations', id);
-        if (!r) throw new Error('Réservation introuvable');
-        await d.put('reservations', { ...r, statut });
+      async changerStatut(id, statut, options = {}, maintenant = new Date()) {
+        const tx = (await db()).transaction('reservations', 'readwrite');
+        const r = await tx.store.get(id);
+        if (!r) return echouer(tx, ERREURS_SERVICE.introuvable);
+        if (!transitionOk(r.statut, statut)) return echouer(tx, ERREURS_SERVICE.transition);
+        if (statut === 'installee' && !r.tableIds?.length) return echouer(tx, ERREURS_SERVICE.tableRequise);
+        const iso = maintenant.toISOString();
+        const motif = options.motif?.trim();
+        await tx.store.put({
+          ...r,
+          statut,
+          ...(statut === 'arrivee' ? { arriveeLe: iso } : {}),
+          ...(statut === 'installee' ? { installeeLe: iso, arriveeLe: r.arriveeLe ?? iso } : {}),
+          ...(statut === 'terminee' ? { termineeLe: iso } : {}),
+          ...(statut === 'annulee' ? { annuleeLe: iso, ...(motif ? { motifAnnulation: motif } : {}) } : {}),
+          historique: noter(r, `État : ${LIBELLES_STATUT[r.statut]} → ${LIBELLES_STATUT[statut]}`, maintenant),
+        });
+        await tx.done;
         signaler();
       },
-      async placer(id, tableId) {
+      async revenir(id, statut, maintenant = new Date()) {
+        const tx = (await db()).transaction('reservations', 'readwrite');
+        const r = await tx.store.get(id);
+        if (!r) return echouer(tx, ERREURS_SERVICE.introuvable);
+        const quitte = { arrivee: 'arriveeLe', installee: 'installeeLe', terminee: 'termineeLe', annulee: 'annuleeLe' } as const;
+        const corrige: Reservation = { ...r, statut, historique: noter(r, `Correction : ${LIBELLES_STATUT[r.statut]} → ${LIBELLES_STATUT[statut]}`, maintenant) };
+        if (r.statut in quitte) delete corrige[quitte[r.statut as keyof typeof quitte]];
+        if (r.statut === 'annulee') delete corrige.motifAnnulation;
+        await tx.store.put(corrige);
+        await tx.done;
+        signaler();
+      },
+      async placer(id, tableIds, maintenant = new Date()) {
         const tx = (await db()).transaction(['reservations', 'tables'], 'readwrite');
         const store = tx.objectStore('reservations');
         const r = await store.get(id);
-        const echec = async (message: string) => {
-          tx.abort();
-          await tx.done.catch(() => undefined);
-          throw new Error(message);
-        };
-        if (!r) return echec(ERREURS_PLAN.introuvable);
-        if (tableId === null) {
-          const { tableId: _t, ...reste } = r;
-          await store.put(reste);
-        } else {
-          const table = await tx.objectStore('tables').get(tableId);
-          if (!table) return echec(ERREURS_PLAN.inconnue);
-          if (table.places < r.personnes) return echec(ERREURS_PLAN.tropPetite);
-          const duJour = await store.index('jour').getAll(r.jour);
-          if (!tablesPour(r, [table], duJour).length) return echec(ERREURS_PLAN.prise);
-          await store.put({ ...r, tableId });
+        if (!r) return echouer(tx, ERREURS_PLAN.introuvable);
+        const tables = await tx.objectStore('tables').getAll();
+        const noms = (ids: string[] | undefined) => (ids?.length ? ids.map((t) => tables.find((x) => x.id === t)?.nom ?? t).join(' + ') : '—');
+        const ids = [...new Set(tableIds)];
+        if (ids.some((t) => !tables.some((x) => x.id === t))) return echouer(tx, ERREURS_PLAN.inconnue);
+        if (ids.length) {
+          const places = capacite(ids, tables);
+          if (places < r.personnes) return echouer(tx, ERREURS_PLAN.capacite(places, r.personnes));
+          const libres = tablesLibresPour(r, tables, await store.index('jour').getAll(r.jour)).map((t) => t.id);
+          if (ids.some((t) => !libres.includes(t))) return echouer(tx, ERREURS_PLAN.prise);
         }
+        const { tableIds: _avant, ...reste } = r;
+        await store.put({ ...reste, ...(ids.length ? { tableIds: ids } : {}), historique: noter(r, `Tables : ${noms(r.tableIds)} → ${noms(ids)}`, maintenant) });
         await tx.done;
         signaler();
+      },
+      async passage(p, maintenant = new Date()) {
+        const heure = `${String(maintenant.getHours()).padStart(2, '0')}:${maintenant.getMinutes() < 30 ? '00' : '30'}`;
+        const service = serviceDe(heure);
+        if (!service) throw new Error(ERREURS_SERVICE.aucunService);
+        if (!Number.isInteger(p.personnes) || p.personnes < 1 || p.personnes > 30) throw new Error('Le nombre de personnes est invalide.');
+        const tx = (await db()).transaction(['reservations', 'tables'], 'readwrite');
+        const store = tx.objectStore('reservations');
+        const table = await tx.objectStore('tables').get(p.tableId);
+        if (!table) return echouer(tx, ERREURS_PLAN.inconnue);
+        if (table.places < p.personnes) return echouer(tx, ERREURS_PLAN.capacite(table.places, p.personnes));
+        const iso = maintenant.toISOString();
+        const r: Reservation = {
+          id: `r-${crypto.randomUUID()}`,
+          jour: jourDe(maintenant),
+          heure,
+          service,
+          personnes: p.personnes,
+          nom: p.nom?.trim() || 'Passage',
+          telephone: '',
+          statut: 'installee',
+          origine: 'passage',
+          tableIds: [table.id],
+          creeeLe: iso,
+          vueLe: iso,
+          arriveeLe: iso,
+          installeeLe: iso,
+          historique: [{ a: iso, texte: `Passage installé · ${table.nom}` }],
+        };
+        if (!tablesLibresPour(r, [table], await store.index('jour').getAll(r.jour)).length) return echouer(tx, ERREURS_PLAN.prise);
+        await store.put(r);
+        await tx.done;
+        signaler();
+        return r;
       },
       async marquerVues(ids, maintenant = new Date()) {
         if (!ids.length) return;
@@ -494,7 +564,7 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
           throw new Error(ERREUR_CLIENT_A_VENIR);
         }
         for (const r of siennes) {
-          const { email: _e, consentementLe: _c, note: _n, ...reste } = r;
+          const { email: _e, consentementLe: _c, note: _n, motifAnnulation: _m, ...reste } = r;
           await tx.objectStore('reservations').put({ ...reste, nom: CLIENT_SUPPRIME, telephone: '' });
         }
         await tx.objectStore('clients').delete(tel);

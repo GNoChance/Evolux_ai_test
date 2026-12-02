@@ -82,7 +82,7 @@ describe('reservations.changerStatut / couvertsParJour / marquerVues', () => {
     expect(c).toEqual({ '2030-01-01': 0, '2030-01-02': 0, '2030-01-03': 0 });
   });
   it('changerStatut sur un id inconnu : erreur', async () => {
-    await expect(s.reservations.changerStatut('nope', 'venue')).rejects.toThrow('Réservation introuvable');
+    await expect(s.reservations.changerStatut('nope', 'arrivee')).rejects.toThrow('Cette réservation n’existe plus.');
   });
   it('marquerVues', async () => {
     const r = await s.reservations.reserver(demande(), maintenant);
@@ -160,10 +160,10 @@ describe('genererReservations', () => {
     }
     expect(rs.every((r) => r.vueLe && creneauxDuService(r.service).includes(r.heure))).toBe(true);
   });
-  it('les réservations déjà passées aujourd’hui sont marquées venues', () => {
-    const rs = genererReservations(new Date(2026, 11, 4, 15, 0));
+  it('les réservations dont le repas est fini sont terminées', () => {
+    const rs = genererReservations(new Date(2026, 11, 4, 16, 0));
     const midi = rs.filter((r) => r.jour === '2026-12-04' && r.service === 'midi');
     expect(midi.length).toBeGreaterThan(0);
-    expect(midi.every((r) => r.statut === 'venue')).toBe(true);
+    expect(midi.every((r) => r.statut === 'terminee')).toBe(true);
   });
 });

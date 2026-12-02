@@ -1,6 +1,6 @@
 /** Règles de réservation pures (démo : constantes), testées dans reservations.test.ts. */
 import { ajouterJours, dateDe, jourDe } from './rules';
-import type { CreneauDispo, DemandeReservation, Heure, Jour, Origine, Reservation, Service } from './schemas';
+import type { CreneauDispo, DemandeReservation, Heure, Jour, Origine, Reservation, Service, StatutReservation } from './schemas';
 
 export const REGLES = {
   services: {
@@ -49,7 +49,7 @@ export function serviceDe(heure: Heure): Service | null {
 
 /** Couverts qui occupent le service : tout sauf les annulées. */
 export function couvertsReserves(reservations: Reservation[], jour: Jour, service: Service): number {
-  return reservations.filter((r) => r.jour === jour && r.service === service && r.statut !== 'annulee').reduce((s, r) => s + r.personnes, 0);
+  return reservations.filter((r) => r.jour === jour && r.service === service && r.statut !== 'annulee' && r.statut !== 'absente').reduce((s, r) => s + r.personnes, 0);
 }
 
 function personnesValides(personnes: number, origine: Origine): boolean {
@@ -118,19 +118,68 @@ export function verifierDemande(d: DemandeReservation, reservations: Reservation
   if (!service) return ERREURS.creneau;
   const auj = jourDe(maintenant);
   if (d.jour < auj) return ERREURS.passe;
-  if (d.origine === 'telephone') return null;
+  if (d.origine !== 'en-ligne') return null; // l'équipe peut dépasser les règles du module en ligne
   if (d.jour > ajouterJours(auj, REGLES.joursAVenir)) return ERREURS.fenetre;
   if (!assezTot(d.jour, d.heure, maintenant)) return ERREURS.passe;
   if (couvertsReserves(reservations, d.jour, service) + d.personnes > REGLES.services[service].capacite) return ERREURS.complet;
   return null;
 }
 
-export type ActionCarte = 'arrives' | 'appeler' | 'no-show' | 'retablir';
+// ─── Statuts du service (comme le logiciel Evolux-AI) ───
+export const LIBELLES_STATUT: Record<StatutReservation, string> = {
+  confirmee: 'Confirmée',
+  arrivee: 'Arrivée',
+  installee: 'Installée',
+  terminee: 'Terminée',
+  absente: 'Absente',
+  annulee: 'Annulée',
+};
+const TRANSITIONS: Record<StatutReservation, StatutReservation[]> = {
+  confirmee: ['arrivee', 'installee', 'absente', 'annulee'],
+  arrivee: ['installee', 'annulee'],
+  installee: ['terminee'],
+  absente: ['confirmee'], // « Rouvrir »
+  terminee: [],
+  annulee: [],
+};
+export const transitionOk = (de: StatutReservation, vers: StatutReservation) => TRANSITIONS[de].includes(vers);
+export const transitionsDe = (de: StatutReservation) => [...TRANSITIONS[de]];
 
-/** Boutons d'une carte de réservation selon son statut et l'heure : le geste utile, rien d'autre. */
+export const ERREURS_SERVICE = {
+  introuvable: 'Cette réservation n’existe plus.',
+  transition: 'Ce changement d’état n’est pas possible pour cette réservation.',
+  tableRequise: 'Choisis une table avant d’installer ces clients.',
+  aucunService: 'Aucun service en cours : un passage ne peut être installé que pendant le service.',
+} as const;
+
+export type ActionCarte = 'arriver' | 'installer' | 'terminer' | 'placer' | 'rouvrir' | 'appeler' | 'absente';
+
+/** Boutons d'une carte de réservation selon son statut et l'heure : le geste utile du moment, rien d'autre. */
 export function actionsCarte(r: Reservation, maintenant: Date): { principale: ActionCarte | null; secondaire: ActionCarte | null } {
-  if (r.statut === 'annulee') return { principale: 'retablir', secondaire: null };
-  if (r.statut !== 'confirmee') return { principale: null, secondaire: null };
-  const enRetard = maintenant.getTime() >= dateDe(r.jour, r.heure).getTime() + REGLES.noShowApresMinutes * 60_000;
-  return { principale: 'arrives', secondaire: enRetard ? 'no-show' : r.telephone ? 'appeler' : null };
+  switch (r.statut) {
+    case 'confirmee': {
+      const enRetard = maintenant.getTime() >= dateDe(r.jour, r.heure).getTime() + REGLES.noShowApresMinutes * 60_000;
+      return { principale: 'arriver', secondaire: enRetard ? 'absente' : r.telephone ? 'appeler' : null };
+    }
+    case 'arrivee':
+      return { principale: r.tableIds?.length ? 'installer' : 'placer', secondaire: null };
+    case 'installee':
+      return { principale: 'terminer', secondaire: null };
+    case 'absente':
+      return { principale: 'rouvrir', secondaire: null };
+    default:
+      return { principale: null, secondaire: null };
+  }
+}
+
+/** Réservation déjà prise par ce numéro ce jour-là sur ce service (« Ce client a déjà une réservation à 20:00 »). */
+export function doublonDe(d: DemandeReservation, reservations: Reservation[]): Reservation | null {
+  const tel = normaliserTelephone(d.telephone);
+  const service = serviceDe(d.heure);
+  if (tel.replace('+', '').length < 6 || !service) return null;
+  return (
+    reservations.find(
+      (r) => r.jour === d.jour && r.service === service && r.statut !== 'annulee' && r.statut !== 'absente' && r.telephone && normaliserTelephone(r.telephone) === tel,
+    ) ?? null
+  );
 }

@@ -162,8 +162,14 @@ export interface SaisieCA {
 
 // ─── Réservations ───
 export type Service = 'midi' | 'soir';
-export type StatutReservation = 'confirmee' | 'annulee' | 'venue' | 'no-show';
-export type Origine = 'en-ligne' | 'telephone';
+/** Le chemin du service, comme le logiciel Evolux-AI : confirmée → arrivée → installée → terminée ; absente ; annulée. */
+export type StatutReservation = 'confirmee' | 'arrivee' | 'installee' | 'terminee' | 'absente' | 'annulee';
+/** en-ligne : module du site ; telephone / sur-place : saisie de l'équipe ; passage : client sans réservation. */
+export type Origine = 'en-ligne' | 'telephone' | 'sur-place' | 'passage';
+export interface EvenementReservation {
+  a: string; // ISO
+  texte: string; // « État : Confirmée → Arrivée », « Tables : — → Table 3 »…
+}
 
 export interface Reservation {
   id: Id;
@@ -177,12 +183,18 @@ export interface Reservation {
   /** ISO : date à laquelle le client a accepté de recevoir les nouvelles du restaurant (preuve du consentement). */
   consentementLe?: string;
   note?: string;
-  /** Table choisie par l'équipe (plan de table) ; aucune = pas encore placée. */
-  tableId?: Id;
+  /** Tables choisies par l'équipe (plan de table) ; aucune = pas encore placée. */
+  tableIds?: Id[];
   statut: StatutReservation;
   origine: Origine;
   creeeLe: string; // ISO
   vueLe?: string; // ISO, première fois que l'équipe l'a vue
+  arriveeLe?: string;
+  installeeLe?: string;
+  termineeLe?: string;
+  annuleeLe?: string;
+  motifAnnulation?: string;
+  historique?: EvenementReservation[];
 }
 
 export interface DemandeReservation {

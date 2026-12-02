@@ -205,7 +205,8 @@ export function genererReservations(maintenant: Date): Reservation[] {
       for (let x = 0; x < nb; x++) {
         const graine = `${jour}${service}${x}`;
         const heure = heures[Math.floor(bruit(`h${graine}`) * heures.length)]!;
-        const passee = dateDe(jour, heure).getTime() < maintenant.getTime();
+        // Terminée si le repas est fini (1 h 45 après l'heure) ; sinon encore attendue.
+        const passee = dateDe(jour, heure).getTime() + 105 * 60_000 < maintenant.getTime();
         const note = bruit(`no${graine}`) < 0.2 ? NOTES[Math.floor(bruit(`nt${graine}`) * NOTES.length)] : undefined;
         k++;
         const nom = NOMS_CLIENTS[k % NOMS_CLIENTS.length]!;
@@ -218,7 +219,7 @@ export function genererReservations(maintenant: Date): Reservation[] {
           nom,
           ...contactDemo(nom, maintenant),
           ...(note ? { note } : {}),
-          statut: passee ? 'venue' : 'confirmee',
+          statut: passee ? 'terminee' : 'confirmee',
           origine: bruit(`o${graine}`) < 0.6 ? 'en-ligne' : 'telephone',
           creeeLe: new Date(maintenant.getTime() - (i + 2) * 86_400_000).toISOString(),
           vueLe: new Date(maintenant.getTime() - (i + 1) * 86_400_000).toISOString(),
@@ -253,7 +254,7 @@ export function genererHistorique(maintenant: Date): Reservation[] {
           personnes: 2 + Math.floor(bruit(`hp${graine}`) * 3),
           nom,
           ...contactDemo(nom, maintenant),
-          statut: bruit(`hs${graine}`) < 0.08 ? 'no-show' : 'venue',
+          statut: bruit(`hs${graine}`) < 0.08 ? 'absente' : 'terminee',
           origine: bruit(`ho${graine}`) < 0.6 ? 'en-ligne' : 'telephone',
           creeeLe: creee,
           vueLe: creee,

@@ -1,6 +1,8 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Article, Commande, Creneau, Employe, Livraison, MouvementStock, PointControle, Pointage, Produit, Releve, Reservation, TableSalle, VenteJour } from './schemas';
 import { FOURNISSEUR_A_DEFINIR } from './schemas';
+import { DUREE_TABLE_MIN } from './plan';
+import { dateDe } from './rules';
 import { genererCarte, genererDemo, genererHistorique, genererReservations, genererTables, genererVentes, rattacherDemo } from './seed';
 
 interface EvoluxDB extends DBSchema {
@@ -92,6 +94,7 @@ async function amorcer(db: DB) {
   await completerVentes(db);
   await completerReservations(db);
   await completerHistorique(db);
+  await convertirStatuts(db);
   await completerCommande(db);
   await completerStock(db);
   await completerTva(db);
@@ -115,6 +118,7 @@ async function premierAmorcage(db: DB) {
     tx.objectStore('meta').put({ cle: 'ventes-v2', valeur: maintenant }),
     tx.objectStore('meta').put({ cle: 'reservations-v1', valeur: maintenant }),
     tx.objectStore('meta').put({ cle: 'historique-v1', valeur: maintenant }),
+    tx.objectStore('meta').put({ cle: 'statuts-v2', valeur: maintenant }),
   ]);
   await tx.done;
 }
@@ -158,6 +162,27 @@ async function completerHistorique(db: DB) {
     if (rattachee) await magasin.put(rattachee);
   }
   await tx.objectStore('meta').put({ cle: 'historique-v1', valeur: new Date().toISOString() });
+  await tx.done;
+}
+
+/**
+ * Bases d'avant le lot 1 : statuts « venue » / « no-show » et une seule table par réservation.
+ * venue → terminée (datée de la fin prévue du repas), no-show → absente, tableId → tableIds. Une seule fois.
+ */
+async function convertirStatuts(db: DB) {
+  if (await db.get('meta', 'statuts-v2')) return;
+  const tx = db.transaction(['reservations', 'meta'], 'readwrite');
+  const magasin = tx.objectStore('reservations');
+  for (const ancienne of await magasin.getAll()) {
+    const { tableId, ...r } = ancienne as Reservation & { tableId?: string; statut: string };
+    const statut = r.statut as string;
+    if (statut !== 'venue' && statut !== 'no-show' && !tableId) continue;
+    const convertie: Reservation = { ...r, ...(tableId && !r.tableIds ? { tableIds: [tableId] } : {}) };
+    if (statut === 'venue') Object.assign(convertie, { statut: 'terminee', termineeLe: new Date(dateDe(r.jour, r.heure).getTime() + DUREE_TABLE_MIN * 60_000).toISOString() });
+    if (statut === 'no-show') convertie.statut = 'absente';
+    await magasin.put(convertie);
+  }
+  await tx.objectStore('meta').put({ cle: 'statuts-v2', valeur: new Date().toISOString() });
   await tx.done;
 }
 

@@ -35,6 +35,8 @@ export interface FicheClient {
 export type ExtrasClients = Record<string, { notes?: string; retraitLe?: string }>;
 export type StatsClient = { visites: number; noShows: number };
 
+/** Une visite = le client est venu (arrivé, installé ou terminé). */
+const estVenu = (r: Reservation) => r.statut === 'arrivee' || r.statut === 'installee' || r.statut === 'terminee';
 const plusRecenteCreee = (a: Reservation, b: Reservation) => b.creeeLe.localeCompare(a.creeeLe);
 const plusRecenteDate = (a: Reservation, b: Reservation) => b.jour.localeCompare(a.jour) || b.heure.localeCompare(a.heure);
 
@@ -73,8 +75,8 @@ export function fichesClients(reservations: Reservation[], extras: ExtrasClients
       ...(avecEmail ? { nomContact: avecEmail.nom } : {}),
       ...(consentementLe ? { consentementLe } : {}),
       ...(retraitLe ? { retraitLe } : {}),
-      visites: rs.filter((r) => r.statut === 'venue').length,
-      noShows: rs.filter((r) => r.statut === 'no-show').length,
+      visites: rs.filter((r) => estVenu(r)).length,
+      noShows: rs.filter((r) => r.statut === 'absente').length,
       ...(prochaine ? { prochaine } : {}),
       reservations: [...rs].sort(plusRecenteDate),
       ...(notes ? { notes } : {}),
@@ -87,7 +89,7 @@ export function fichesClients(reservations: Reservation[], extras: ExtrasClients
 export function statsClients(reservations: Reservation[]): Record<string, StatsClient> {
   const s: Record<string, StatsClient> = {};
   for (const [telephone, rs] of parTelephone(reservations)) {
-    s[telephone] = { visites: rs.filter((r) => r.statut === 'venue').length, noShows: rs.filter((r) => r.statut === 'no-show').length };
+    s[telephone] = { visites: rs.filter((r) => estVenu(r)).length, noShows: rs.filter((r) => r.statut === 'absente').length };
   }
   return s;
 }

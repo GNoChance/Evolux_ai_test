@@ -19,7 +19,7 @@ beforeEach(() => {
 describe('services.clients', () => {
   it('fiche reconstituée à partir des réservations du même numéro', async () => {
     const r1 = await s.reservations.reserver(demande({ email: 'test@example.com', consentement: true }), maintenant);
-    await s.reservations.changerStatut(r1.id, 'venue');
+    await s.reservations.changerStatut(r1.id, 'arrivee');
     await s.reservations.reserver(demande({ jour: '2026-12-10', telephone: '0712345678' }), maintenant);
     const f = await s.clients.fiche('0712345678', maintenant);
     expect(f).toMatchObject({ nom: 'Test Client', email: 'test@example.com', visites: 1, noShows: 0 });
@@ -41,15 +41,19 @@ describe('services.clients', () => {
   });
   it('suppression : réservations passées anonymisées, notes effacées, fiche disparue', async () => {
     const r = await s.reservations.reserver(demande({ email: 'test@example.com', consentement: true, note: 'Anniversaire' }), maintenant);
-    await s.reservations.changerStatut(r.id, 'venue');
+    await s.reservations.changerStatut(r.id, 'arrivee');
     await s.clients.enregistrerNotes('0712345678', 'Allergie');
+    const annulee = await s.reservations.reserver(demande({ jour: '2026-12-10' }), maintenant);
+    await s.reservations.changerStatut(annulee.id, 'annulee', { motif: 'M. Test Client a appelé' }, maintenant);
     await s.clients.supprimer('0712345678', maintenant);
+    expect((await s.reservations.duJour('2026-12-10')).find((x) => x.id === annulee.id)).not.toHaveProperty('motifAnnulation');
     expect(await s.clients.fiche('0712345678', maintenant)).toBeNull();
     const anonyme = (await s.reservations.duJour('2026-12-04')).find((x) => x.id === r.id);
-    expect(anonyme).toMatchObject({ nom: CLIENT_SUPPRIME, telephone: '', personnes: 2, statut: 'venue' });
+    expect(anonyme).toMatchObject({ nom: CLIENT_SUPPRIME, telephone: '', personnes: 2, statut: 'arrivee' });
     expect(anonyme).not.toHaveProperty('email');
     expect(anonyme).not.toHaveProperty('consentementLe');
     expect(anonyme).not.toHaveProperty('note');
+    expect(anonyme).not.toHaveProperty('motifAnnulation');
   });
 });
 

@@ -11,7 +11,7 @@ const r = (p: Partial<Reservation> = {}): Reservation => ({
   personnes: 2,
   nom: 'Martin',
   telephone: '0612345678',
-  statut: 'venue',
+  statut: 'terminee',
   origine: 'telephone',
   creeeLe: '2026-11-20T10:00:00.000Z',
   ...p,
@@ -21,7 +21,7 @@ const maintenant = new Date(2026, 11, 4, 10, 0);
 describe('fichesClients', () => {
   it('regroupe par téléphone et compte visites et no-shows', () => {
     const fiches = fichesClients(
-      [r(), r({ jour: '2026-11-20' }), r({ statut: 'no-show', jour: '2026-11-10' }), r({ telephone: '0699999999', nom: 'Faure' })],
+      [r(), r({ jour: '2026-11-20' }), r({ statut: 'absente', jour: '2026-11-10' }), r({ telephone: '0699999999', nom: 'Faure' })],
       {},
       maintenant,
     );
@@ -100,7 +100,7 @@ describe('fichesClients', () => {
 
 describe('statsClients', () => {
   it('visites et no-shows par téléphone', () => {
-    const s = statsClients([r(), r(), r({ statut: 'no-show' }), r({ statut: 'confirmee' }), r({ telephone: '' })]);
+    const s = statsClients([r(), r(), r({ statut: 'absente' }), r({ statut: 'confirmee' }), r({ telephone: '' })]);
     expect(s['0612345678']).toEqual({ visites: 2, noShows: 1 });
     expect(s['']).toBeUndefined();
   });
@@ -142,7 +142,7 @@ describe('genererHistorique (démo)', () => {
     const hs = genererHistorique(maintenant);
     expect(hs.length).toBeGreaterThan(20);
     expect(hs.every((h) => h.jour < '2026-12-04' && h.jour >= '2026-11-06')).toBe(true);
-    expect(hs.every((h) => h.statut === 'venue' || h.statut === 'no-show')).toBe(true);
+    expect(hs.every((h) => h.statut === 'terminee' || h.statut === 'absente')).toBe(true);
     const telParNom = new Map<string, Set<string>>();
     for (const h of hs) telParNom.set(h.nom, (telParNom.get(h.nom) ?? new Set()).add(h.telephone));
     expect([...telParNom.values()].every((t) => t.size === 1)).toBe(true);
