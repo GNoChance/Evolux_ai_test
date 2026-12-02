@@ -92,6 +92,8 @@ export interface CommandeService {
   envoyer(commandeId: Id, vague?: Vague | Vague[], maintenant?: Date): Promise<number>;
   /** Fait avancer une ligne : en-preparation, prete ou servie. */
   avancer(commandeId: Id, ligneId: Id, vers: 'en-preparation' | 'prete' | 'servie', maintenant?: Date): Promise<void>;
+  /** Passe en servie toutes les lignes prêtes de la table (bar et cuisine). Renvoie le nombre de lignes servies. Idempotent. */
+  servirTout(commandeId: Id, maintenant?: Date): Promise<number>;
   /** Annule une ligne. Motif obligatoire dès que la ligne est partie. */
   annuler(commandeId: Id, ligneId: Id, motif: string, maintenant?: Date): Promise<void>;
   /** Libère la table quand plus rien n'est en cours. */
@@ -446,6 +448,21 @@ function commandeLocale(db: () => Promise<DB>): CommandeService {
         const verbe = { 'en-preparation': 'prend en charge', prete: 'a terminé', servie: 'a servi' }[vers];
         trace(c, par, `${verbe} : ${l.quantite} ${l.nom}`, maintenant);
       });
+    },
+    async servirTout(commandeId, maintenant = new Date()) {
+      let servies = 0;
+      await muter(commandeId, (c) => {
+        const pretes = c.lignes.filter((l) => l.statut === 'prete');
+        if (pretes.length === 0) return;
+        const iso = maintenant.toISOString();
+        for (const l of pretes) {
+          l.statut = 'servie';
+          l.servieA = iso;
+        }
+        servies = pretes.length;
+        trace(c, 'Salle', `a tout servi : ${pretes.map((l) => `${l.quantite} ${l.nom}`).join(', ')}`, maintenant);
+      });
+      return servies;
     },
     async annuler(commandeId, ligneId, motif, maintenant = new Date()) {
       const d = await db();

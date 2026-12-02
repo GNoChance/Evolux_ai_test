@@ -117,7 +117,7 @@ Tous les écrans sont dans l'application existante, avec les mêmes composants e
 - **Route** : `/service/:tableId`, onglet **Suivi**
 - **Rôle** : savoir où en est chaque ligne et réagir.
 - **On voit** : chaque ligne envoyée avec son statut (Envoyée, En préparation, Prête, Servie, Annulée), son poste, l'heure d'envoi et l'attente en minutes. Les lignes annulées sont barrées, avec le motif et la mention « perte » ou « stock réintégré ».
-- **Actions** : **Servi** sur une ligne prête ; **Annuler** sur une ligne envoyée, en préparation ou prête (motif obligatoire) ; **Libérer la table** quand plus rien n'est en cours.
+- **Actions** : **Tout servir (N)** en haut du suivi dès que 2 lignes ou plus sont prêtes (les plats arrivent en général ensemble : un seul geste les passe toutes en *Servie*, bar et cuisine compris) ; **Servi** sur une ligne prête ; **Annuler** sur une ligne envoyée, en préparation ou prête (motif obligatoire) ; **Libérer la table** quand plus rien n'est en cours.
 
 ```
 +----------------------------------------------+

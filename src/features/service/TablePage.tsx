@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { ArrowLeft, Lightbulb, Minus, Plus, Send, Trash2, Utensils } from 'lucide-react';
+import { ArrowLeft, CheckCheck, Lightbulb, Minus, Plus, Send, Trash2, Utensils } from 'lucide-react';
 import { services, type NouvelleLigne } from '@/data/services';
 import { useData, useMaintenant } from '@/data/useData';
 import { disponibilite, heureDe, libelleEnvoi, ORDRE_VAGUES, prix, rangVague, statutCommande, suggestionVente, totalCommande, trierCategories, vaguesPremierEnvoi } from '@/data/rules';
@@ -344,10 +344,16 @@ function Suivi({ commande, suivies, maintenant, onAgir, onAnnuler, onLiberee }: 
   const total = totalCommande(commande.lignes);
   const rienEnCours = !commande.lignes.some((l) => ['brouillon', 'envoyee', 'en-preparation', 'prete'].includes(l.statut));
   const attente = (l: LigneCommande) => (l.envoyeeA ? Math.max(0, Math.floor((maintenant.getTime() - new Date(l.envoyeeA).getTime()) / 60_000)) : 0);
+  const pretes = suivies.filter((l) => l.statut === 'prete').length;
 
   return (
     <section className="space-y-3" aria-label="Suivi de la table">
       {suivies.length === 0 && <Vide icone={<Utensils className="size-8" />} titre="Rien d'envoyé" texte="Les lignes envoyées apparaissent ici avec leur avancement." />}
+      {pretes >= 2 && (
+        <Bouton plein taille="l" icone={<CheckCheck className="size-5" aria-hidden />} onClick={() => onAgir(() => services.commande.servirTout(commande.id))}>
+          Tout servir ({pretes})
+        </Bouton>
+      )}
       <ul className="space-y-2">
         {suivies.map((l) => (
           <li key={l.id}>

@@ -183,6 +183,21 @@ describe('routage et cycle de vie', () => {
     await s.commande.envoyer(id);
     await expect(s.commande.avancer(id, l.id, 'servie')).rejects.toThrow();
   });
+  it('servirTout sert toutes les lignes prêtes, bar et cuisine, et seulement elles', async () => {
+    const id = await table();
+    const eau = await s.commande.ajouterLigne(id, { articleId: 'a-eau', quantite: 1 });
+    const glace = await s.commande.ajouterLigne(id, { articleId: 'a-glace', quantite: 1 });
+    const risotto = await s.commande.ajouterLigne(id, { articleId: 'a-risotto', quantite: 1 });
+    await s.commande.envoyer(id);
+    await s.commande.avancer(id, eau.id, 'prete');
+    await s.commande.avancer(id, glace.id, 'prete');
+    expect(await s.commande.servirTout(id)).toBe(2);
+    expect((await etat(eau.id)).statut).toBe('servie');
+    expect((await etat(glace.id)).statut).toBe('servie');
+    expect((await etat(glace.id)).servieA).toBeDefined();
+    expect((await etat(risotto.id)).statut).toBe('envoyee');
+    expect(await s.commande.servirTout(id)).toBe(0); // idempotent
+  });
   it("libère la table seulement quand plus rien n'est en cours", async () => {
     const id = await table();
     const l = await s.commande.ajouterLigne(id, { articleId: 'a-eau', quantite: 1 });
