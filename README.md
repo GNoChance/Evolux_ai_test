@@ -49,7 +49,8 @@ Booking rules (constants in `src/data/reservations.ts`): lunch 12:00–13:30 and
 2. In **another tab of the same browser**, open `/reservations` and sign in with the usual access.
 3. On the fake site, click « Réserver une table », pick a time, enter a name and a phone number, and book.
 4. In the app: a « Nouvelle réservation » notification appears, and the booking shows up in the list with the « Nouvelle » badge and the updated covers gauge.
-5. If the form shows the sign-in page instead of the booking module, reload the page once (an older version was cached).
+5. If this browser had already opened Evolux before this version went live, the first visit to `/demo-resto/` may show Evolux (sign-in or home page) instead of Le Comptoir: the old version is still cached. Wait about 5 seconds, then **type the `/demo-resto/` address again** (reloading is not enough if the address changed to `/connexion`). Checked locally: the second visit shows the new version.
+6. If a « Mise à jour bloquée » message appears, an old Evolux tab is still open: close it, then reload.
 
 Limit: a booking only exists in the browser where it was made. Moving to Supabase is the next step to take bookings from a phone.
 

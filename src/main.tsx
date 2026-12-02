@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 
@@ -19,6 +19,12 @@ import { ChiffresPage } from './features/chiffres/ChiffresPage';
 import { ReserverPage } from './features/reserver/ReserverPage';
 import { ReservationsPage } from './features/reservations/ReservationsPage';
 
+/** « /demo-resto » sans barre finale : certains serveurs renvoient l'app ; on recharge vers le vrai fichier statique. */
+function VersFauxSite() {
+  useEffect(() => location.replace('/demo-resto/'), []);
+  return null;
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <FournisseurRetours>
@@ -26,6 +32,7 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="connexion" element={<ConnexionPage />} />
           <Route path="reserver" element={<ReserverPage />} />
+          <Route path="demo-resto" element={<VersFauxSite />} />
           <Route element={<AppShell />}>
             <Route index element={<AccueilPage />} />
             <Route path="stock" element={<StockPage />} />

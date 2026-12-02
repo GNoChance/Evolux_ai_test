@@ -6,7 +6,7 @@ import { couvertsReserves, REGLES, SERVICES } from '@/data/reservations';
 import { ajouterJours, jourDe, jourLong, lundiDe } from '@/data/rules';
 import type { Jour, Reservation, Service, StatutReservation } from '@/data/schemas';
 import { services } from '@/data/services';
-import { useData, useMaintenant } from '@/data/useData';
+import { useData, useMaintenant, usePageVisible } from '@/data/useData';
 import { Badge, Bouton, cn, EnTetePage, Progression, Squelette, TitreSection, Vide, type TonBadge } from '@/design/ui';
 import { useRetours } from '@/pwa/Ticket';
 import { AjoutReservation } from './AjoutReservation';
@@ -37,14 +37,16 @@ export function ReservationsPage() {
     return { reservations, couverts };
   }, [jour, lundi]);
 
-  // Les réservations en ligne pas encore vues sont marquées vues après quelques secondes à l'écran.
+  // Les réservations en ligne pas encore vues sont marquées vues après quelques secondes à l'écran,
+  // jamais pendant que l'onglet est en arrière-plan (sinon le badge disparaît avant qu'on le voie).
+  const visible = usePageVisible();
   const nonVues = data?.reservations.filter((r) => r.origine === 'en-ligne' && !r.vueLe).map((r) => r.id) ?? [];
   const cleNonVues = nonVues.join(',');
   useEffect(() => {
-    if (!cleNonVues) return;
+    if (!cleNonVues || !visible) return;
     const t = setTimeout(() => void services.reservations.marquerVues(cleNonVues.split(',')), DELAI_VUE_MS);
     return () => clearTimeout(t);
-  }, [cleNonVues]);
+  }, [cleNonVues, visible]);
 
   const total = data ? SERVICES.reduce((s, sv) => s + couvertsReserves(data.reservations, jour, sv), 0) : 0;
 

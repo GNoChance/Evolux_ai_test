@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
+import { HORS_APP } from './src/pwa/exclusions';
 
 // Fond de la DA (Crème Lumière) : sert pour le manifest et la barre d'état.
 const CREME = '#F6F3DE';
@@ -38,7 +39,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/index.html',
         // Faux site du resto et script d'intégration : jamais remplacés par l'app.
-        navigateFallbackDenylist: [/^\/demo-resto\//, /^\/widget\.js$/],
+        navigateFallbackDenylist: HORS_APP,
         // Une nouvelle version prend la main dès qu'elle est installée (démo : un rechargement suffit).
         skipWaiting: true,
         clientsClaim: true,

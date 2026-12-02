@@ -3,10 +3,10 @@
  * Pensé pour vivre dans l'iframe ouverte par public/widget.js sur le site du restaurant ; marche aussi seul.
  * Vouvoiement : on parle au client du restaurant, pas à l'équipe.
  */
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CircleCheck, X } from 'lucide-react';
 import { surBaseBloquee } from '@/data/db';
-import { ERREURS, REGLES } from '@/data/reservations';
+import { ERREURS, raisonIndisponible, REGLES } from '@/data/reservations';
 import { jourDe, jourLong } from '@/data/rules';
 import type { Heure, Jour, Reservation } from '@/data/schemas';
 import { ETABLISSEMENT } from '@/data/seed';
@@ -42,10 +42,17 @@ export function ReserverPage() {
 
   const { data: creneaux, recharger } = useData(() => services.reservations.disponibilites(jour, personnes, 'en-ligne', maintenant), [jour, personnes, maintenant]);
 
-  // Une heure choisie qui n'est plus disponible (autre jour, groupe plus grand, quelqu'un l'a prise) est effacée.
+  // Jour et groupe au moment où le client a choisi son heure : sert à distinguer
+  // « il a changé de jour » (on efface sans rien dire) de « quelqu'un a pris la place » (on explique).
+  const choix = useRef<{ jour: Jour; personnes: number } | null>(null);
+
+  // Une heure choisie qui n'est plus disponible est effacée ; si le client n'y est pour rien, on lui dit pourquoi.
   useEffect(() => {
-    if (heure && creneaux && !creneaux.some((c) => c.heure === heure && c.disponible)) setHeure(null);
-  }, [creneaux, heure]);
+    if (!heure || !creneaux || creneaux.some((c) => c.heure === heure && c.disponible)) return;
+    const memeChoix = choix.current?.jour === jour && choix.current.personnes === personnes;
+    if (memeChoix) setErreur(raisonIndisponible(creneaux.find((c) => c.heure === heure)));
+    setHeure(null);
+  }, [creneaux, heure, jour, personnes]);
 
   const pret = !!heure && !!coord.nom.trim() && !!coord.telephone.trim() && !envoi;
 
@@ -60,7 +67,7 @@ export function ReserverPage() {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'La réservation a échoué, réessayez.';
       setErreur(message);
-      if (message === ERREURS.complet) {
+      if (message === ERREURS.complet || message === ERREURS.passe) {
         setHeure(null);
         recharger();
       }
@@ -108,6 +115,7 @@ export function ReserverPage() {
                   creneaux={creneaux}
                   valeur={heure}
                   onChange={(h) => {
+                    choix.current = { jour, personnes };
                     setHeure(h);
                     setErreur('');
                   }}

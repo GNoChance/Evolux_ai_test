@@ -85,6 +85,11 @@ export function creneauxDisponibles(jour: Jour, personnes: number, reservations:
   });
 }
 
+/** Pourquoi un créneau choisi n'est plus réservable en ligne : plein, ou trop proche / passé. */
+export function raisonIndisponible(c: CreneauDispo | undefined): string {
+  return c?.depasse ? ERREURS.complet : ERREURS.passe;
+}
+
 export function normaliserTelephone(t: string): string {
   const s = t.trim();
   return (s.startsWith('+') ? '+' : '') + s.replace(/\D/g, '');

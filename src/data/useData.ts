@@ -33,6 +33,17 @@ export function useData<T>(lire: () => Promise<T>, deps: unknown[]): Etat<T> & {
   return { ...etat, recharger };
 }
 
+/** Vrai quand l'onglet est réellement à l'écran (pas en arrière-plan). */
+export function usePageVisible(): boolean {
+  const [visible, setVisible] = useState(() => typeof document === 'undefined' || document.visibilityState === 'visible');
+  useEffect(() => {
+    const maj = () => setVisible(document.visibilityState === 'visible');
+    document.addEventListener('visibilitychange', maj);
+    return () => document.removeEventListener('visibilitychange', maj);
+  }, []);
+  return visible;
+}
+
 /** Heure courante, rafraîchie chaque minute (statuts « en retard », salutations…). */
 export function useMaintenant(intervalleMs = 60_000): Date {
   const [d, setD] = useState(() => new Date());

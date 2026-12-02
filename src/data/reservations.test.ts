@@ -5,10 +5,11 @@ import {
   creneauxDuService,
   ERREURS,
   normaliserTelephone,
+  raisonIndisponible,
   serviceDe,
   verifierDemande,
 } from './reservations';
-import type { DemandeReservation, Reservation } from './schemas';
+import type { CreneauDispo, DemandeReservation, Reservation } from './schemas';
 
 const maintenant = new Date(2026, 11, 4, 10, 0); // ven. 4 déc. 2026, 10:00
 const auj = '2026-12-04';
@@ -137,4 +138,11 @@ describe('normaliserTelephone / verifierDemande', () => {
     expect(verifierDemande(d({ origine: 'telephone', heure: '12:00' }), [], new Date(2026, 11, 4, 12, 40))).toBeNull();
     expect(verifierDemande(d({ origine: 'telephone', jour: '2026-12-03' }), [], maintenant)).toBe(ERREURS.passe);
   });
+});
+
+describe('raisonIndisponible', () => {
+  const c = (p: Partial<CreneauDispo>): CreneauDispo => ({ heure: '20:00', service: 'soir', disponible: false, couverts: 0, capacite: 60, depasse: false, ...p });
+  it('service plein : complet', () => expect(raisonIndisponible(c({ depasse: true, couverts: 60 }))).toBe(ERREURS.complet));
+  it('trop tard : passé', () => expect(raisonIndisponible(c({}))).toBe(ERREURS.passe));
+  it('créneau disparu de la liste : passé', () => expect(raisonIndisponible(undefined)).toBe(ERREURS.passe));
 });

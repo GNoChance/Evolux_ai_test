@@ -1,3 +1,4 @@
 {
-  "rewrites": [{ "source": "/((?!demo-resto/|widget\\.js).*)", "destination": "/index.html" }]
+  "redirects": [{ "source": "/demo-resto", "destination": "/demo-resto/", "permanent": false }],
+  "rewrites": [{ "source": "/((?!demo-resto(?:/|$)|widget\\.js).*)", "destination": "/index.html" }]
 }
