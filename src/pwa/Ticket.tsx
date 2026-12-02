@@ -99,7 +99,7 @@ export function PileTickets({ children }: { children: ReactNode }) {
 
 // ─── Retours utilisateur éphémères (« Réception validée », etc.) ───
 type Retour = Omit<TicketProps, 'onFermer'> & { id: number };
-const RetoursContexte = createContext<{ retours: Retour[]; notifier: (r: Omit<Retour, 'id' | 'numero'>) => void; retirer: (id: number) => void } | null>(null);
+const RetoursContexte = createContext<{ retours: Retour[]; notifier: (r: Omit<Retour, 'id' | 'numero'>) => number; retirer: (id: number) => void } | null>(null);
 
 export function FournisseurRetours({ children }: { children: ReactNode }) {
   const [retours, setRetours] = useState<Retour[]>([]);
@@ -109,6 +109,7 @@ export function FournisseurRetours({ children }: { children: ReactNode }) {
       const id = prochainNumero();
       setRetours((rs) => [...rs.slice(-1), { ...r, id, numero: id }]);
       if (r.type === 'valide') setTimeout(() => retirer(id), 5000);
+      return id;
     },
     [retirer],
   );

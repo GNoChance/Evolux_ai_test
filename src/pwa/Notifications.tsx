@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { surBaseBloquee } from '@/data/db';
 import { PileTickets, Ticket, useRetours } from './Ticket';
 import { usePWAInstall } from './usePWAInstall';
 import { usePWAUpdate } from './usePWAUpdate';
@@ -25,13 +26,25 @@ export function Notifications() {
   const enLigne = useEnLigne();
   const [horsLigneVu, setHorsLigneVu] = useState(false);
   const { retours, retirer } = useRetours();
+  const [baseBloquee, setBaseBloquee] = useState(false);
 
   useEffect(() => {
     if (enLigne) setHorsLigneVu(false);
   }, [enLigne]);
+  useEffect(() => surBaseBloquee(() => setBaseBloquee(true)), []);
 
   return (
     <PileTickets>
+      {baseBloquee && (
+        <Ticket
+          type="alerte"
+          titre="Mise à jour bloquée"
+          texte="Ferme les autres onglets Evolux puis recharge cette page."
+          action={{ label: 'Recharger', onClick: () => location.reload() }}
+          onFermer={() => setBaseBloquee(false)}
+        />
+      )}
+
       {!enLigne && !horsLigneVu && (
         <Ticket
           type="alerte"

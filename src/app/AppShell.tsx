@@ -5,6 +5,7 @@ import { CalendarCheck, CalendarDays, ChartColumnBig, ClipboardCheck, House, Log
 import { cn, Logo } from '@/design/ui';
 import { ETABLISSEMENT } from '@/data/seed';
 import { Notifications } from '@/pwa/Notifications';
+import { AlerteReservations } from '@/features/reservations/AlerteReservations';
 
 export const NAVIGATION: Array<{ to: string; label: string; court: string; icone: LucideIcon }> = [
   { to: '/', label: 'Accueil', court: 'Accueil', icone: House },
@@ -167,6 +168,7 @@ export function AppShell() {
       </main>
       <BarreBas />
       <Notifications />
+      <AlerteReservations />
     </div>
   );
 }
