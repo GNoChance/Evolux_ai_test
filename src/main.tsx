@@ -17,6 +17,7 @@ import { HaccpPage } from './features/haccp/HaccpPage';
 import { ConnexionPage } from './features/connexion/ConnexionPage';
 import { ChiffresPage } from './features/chiffres/ChiffresPage';
 import { ReserverPage } from './features/reserver/ReserverPage';
+import { ReservationsPage } from './features/reservations/ReservationsPage';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -31,6 +32,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="reception" element={<ReceptionPage />} />
             <Route path="reception/:id" element={<ReceptionPage />} />
             <Route path="planning" element={<PlanningPage />} />
+            <Route path="reservations" element={<ReservationsPage />} />
             <Route path="haccp" element={<HaccpPage />} />
             <Route path="chiffres" element={<ChiffresPage />} />
             <Route path="*" element={<AccueilPage />} />

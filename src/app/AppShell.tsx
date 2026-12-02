@@ -1,7 +1,7 @@
 import { useEffect, useState, type ButtonHTMLAttributes } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { deconnecter, estConnecte } from './session';
-import { CalendarDays, ChartColumnBig, ClipboardCheck, House, LogOut, Package, Truck, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, CalendarDays, ChartColumnBig, ClipboardCheck, House, LogOut, Package, Truck, type LucideIcon } from 'lucide-react';
 import { cn, Logo } from '@/design/ui';
 import { ETABLISSEMENT } from '@/data/seed';
 import { Notifications } from '@/pwa/Notifications';
@@ -11,6 +11,7 @@ export const NAVIGATION: Array<{ to: string; label: string; court: string; icone
   { to: '/stock', label: 'Stock', court: 'Stock', icone: Package },
   { to: '/reception', label: 'Réception', court: 'Réception', icone: Truck },
   { to: '/planning', label: 'Planning & pointage', court: 'Planning', icone: CalendarDays },
+  { to: '/reservations', label: 'Réservations', court: 'Résas', icone: CalendarCheck },
   { to: '/haccp', label: 'HACCP', court: 'HACCP', icone: ClipboardCheck },
   { to: '/chiffres', label: 'Chiffres', court: 'Chiffres', icone: ChartColumnBig },
 ];
@@ -84,11 +85,12 @@ function Sidebar({ enLigne }: { enLigne: boolean }) {
   );
 }
 
+/** Sur téléphone, 7 onglets ne tiennent pas à 375 px : l'accueil passe par la barre du haut. */
 function BarreBas() {
   return (
     <nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-safe backdrop-blur desk:hidden">
       <ul className="mx-auto flex max-w-xl justify-around">
-        {NAVIGATION.map(({ to, court, icone: Icone }) => (
+        {NAVIGATION.filter((n) => n.to !== '/').map(({ to, court, icone: Icone }) => (
           <li key={to} className="flex-1">
             <NavLink
               to={to}
@@ -115,10 +117,13 @@ function BarreHaut({ enLigne }: { enLigne: boolean }) {
   const page = NAVIGATION.find((n) => (n.to === '/' ? pathname === '/' : pathname.startsWith(n.to)))?.label ?? 'Evolux';
   return (
     <div className="sticky top-0 z-20 -mx-4 mb-5 flex h-[calc(env(safe-area-inset-top)+52px)] items-center justify-between gap-3 border-b border-line bg-surface/92 px-4 pt-[env(safe-area-inset-top)] backdrop-blur desk:hidden">
-      <div className="min-w-0">
-        <p className="truncate font-semibold leading-tight text-craie">{page}</p>
-        <p className="truncate text-xs text-muted">{ETABLISSEMENT.nom}</p>
-      </div>
+      <NavLink to="/" aria-label={pathname === '/' ? undefined : `${page}, retour à l'accueil`} className="flex min-w-0 items-center gap-2">
+        {pathname !== '/' && <House className="size-4 shrink-0 text-muted" aria-hidden />}
+        <span className="min-w-0">
+          <span className="block truncate font-semibold leading-tight text-craie">{page}</span>
+          <span className="block truncate text-xs text-muted">{ETABLISSEMENT.nom}</span>
+        </span>
+      </NavLink>
       <div className="flex shrink-0 items-center gap-1">
         <span role="status" aria-label={enLigne ? 'En ligne' : 'Hors ligne : tes saisies sont gardées sur cet appareil'} className={cn('size-2.5 rounded-full', enLigne ? 'bg-olive' : 'bg-orange')} />
         <BoutonDeconnexion aria-label="Se déconnecter" className="-mr-2 ml-2 inline-flex size-10 items-center justify-center rounded-field text-muted hover:bg-craie/5">
