@@ -21,7 +21,8 @@ npm run icons      # regenerate the PWA icons from the monogram
 | `src/design/` | UI components that mirror the Figma (Bouton, Badge, Ligne, Segmente, Feuille…) |
 | `src/pwa/` | `usePWAInstall`, `usePWAUpdate`, toasts (notifications sobres) |
 | `src/data/` | TS schemas, business rules (`rules.ts`), IndexedDB, services, demo data (`seed.ts`) |
-| `src/features/` | Accueil, Stock, Réception, Planning, HACCP |
+| `src/features/` | Accueil, Stock, Réception, Planning, Réservations, HACCP, Chiffres, and the public booking module `/reserver` |
+| `public/` | `widget.js` (embed script for the booking module) and `demo-resto/` (fake restaurant site for the demo) |
 | `src/app/` | Layout (white sidebar from 900 px, top bar and bottom bar on phone) and local session (`session.ts`) |
 
 ## Data
@@ -29,3 +30,27 @@ npm run icons      # regenerate the PWA icons from the monogram
 v1 is **local** (IndexedDB), with demo data loaded on first launch. Screens only talk to the `Services` interface (`src/data/services.ts`): to connect Supabase, write a second implementation of that interface.
 
 DA source: PDF « Evolux-AI Direction Artistique 2026 » and Figma « Evolux PWA — DA Prune ».
+
+## Online booking demo
+
+A booking module in the style of Zenchef: the restaurant pastes one line on its own site, and bookings arrive live in the **Réservations** tab.
+
+```html
+<script src="https://evolux-ai-test.vercel.app/widget.js" async></script>
+```
+
+The script adds a « Réserver une table » button that opens the form (`/reserver`) in an iframe. There is no server in this version: bookings are stored in the browser (IndexedDB), and tabs of the same browser keep each other up to date (BroadcastChannel). That is why the fake restaurant site is served by the app itself, at `/demo-resto/`.
+
+Booking rules (constants in `src/data/reservations.ts`): lunch 12:00–13:30 and dinner 19:00–21:30 every 30 min, 40 / 60 covers; online 1–8 people, up to 30 days ahead, at least 1 h before; bookings taken by phone in the app can go beyond these limits (with a warning when a service is overbooked).
+
+**Pre-demo checklist**
+
+1. Open https://evolux-ai-test.vercel.app/demo-resto/ (or http://localhost:4173/demo-resto/ after `npm run build && npm run preview`).
+2. In **another tab of the same browser**, open `/reservations` and sign in with the usual access.
+3. On the fake site, click « Réserver une table », pick a time, enter a name and a phone number, and book.
+4. In the app: a « Nouvelle réservation » notification appears, and the booking shows up in the list with the « Nouvelle » badge and the updated covers gauge.
+5. If the form shows the sign-in page instead of the booking module, reload the page once (an older version was cached).
+
+Limit: a booking only exists in the browser where it was made. Moving to Supabase is the next step to take bookings from a phone.
+
+On Windows, run `npm test` and `npm run dev` from a path with an upper-case drive letter (`C:\…`): from a lower-case `c:\…` path, Vite and Vitest load some modules twice.
