@@ -1,0 +1,3 @@
+{
+  "rewrites": [{ "source": "/((?!demo-resto/|widget\\.js).*)", "destination": "/index.html" }]
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Le Comptoir — bistrot de quartier</title>
+    <meta name="description" content="Site de démonstration d'un restaurant fictif, pour montrer le module de réservation Evolux." />
+    <meta name="robots" content="noindex" />
+    <style>
+      :root { --encre: #2b2118; --papier: #f4ecdf; --brique: #a8462c; --sauge: #5f6f52; --trait: #d9cbb4; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--papier); color: var(--encre); font: 17px/1.6 Georgia, 'Times New Roman', serif; }
+      a { color: var(--brique); }
+      .bandeau { background: var(--encre); color: var(--papier); text-align: center; font: 600 12px/1 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; padding: 10px 16px; }
+      header { max-width: 960px; margin: 0 auto; padding: 56px 24px 40px; display: grid; gap: 28px; grid-template-columns: 1.3fr 1fr; align-items: end; }
+      h1 { font-size: clamp(44px, 8vw, 84px); line-height: .95; margin: 0; font-weight: 400; letter-spacing: -.02em; }
+      h1 em { color: var(--brique); }
+      .chapeau { font-size: 19px; margin: 0; font-style: italic; }
+      .assiette { aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle closest-side, #e8c9a0 0 40%, var(--brique) 41% 46%, #f9f3ea 47% 92%, var(--trait) 93% 100%, transparent 100%); max-width: 300px; justify-self: end; width: 100%; }
+      main { max-width: 960px; margin: 0 auto; padding: 0 24px 80px; display: grid; gap: 40px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+      section { border-top: 2px solid var(--encre); padding-top: 16px; }
+      h2 { font: 600 13px/1 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; margin: 0 0 16px; }
+      dl { margin: 0; }
+      .plat { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dotted var(--trait); padding: 6px 0; }
+      .plat span:last-child { font-variant-numeric: tabular-nums; }
+      .integration { grid-column: 1 / -1; background: #fffaf2; border: 1px dashed var(--sauge); padding: 20px; border-radius: 4px; font-family: system-ui, sans-serif; font-size: 15px; }
+      .integration h2 { color: var(--sauge); }
+      pre { background: var(--encre); color: #f4ecdf; padding: 14px 16px; border-radius: 4px; overflow-x: auto; font-size: 13px; }
+      footer { text-align: center; font: 13px/1.5 system-ui, sans-serif; color: #7a6a58; padding: 24px; border-top: 1px solid var(--trait); }
+      @media (max-width: 640px) { header { grid-template-columns: 1fr; padding-top: 36px; } .assiette { max-width: 180px; justify-self: start; } }
+    </style>
+  </head>
+  <body>
+    <p class="bandeau">Site de démonstration · restaurant fictif</p>
+    <header>
+      <div>
+        <h1>Le <em>Comptoir</em></h1>
+        <p class="chapeau">Bistrot de quartier, cuisine du marché, vins de copains.</p>
+      </div>
+      <div class="assiette" aria-hidden="true"></div>
+    </header>
+
+    <main>
+      <section>
+        <h2>Horaires</h2>
+        <dl>
+          <div class="plat"><span>Déjeuner</span><span>12:00 – 14:30</span></div>
+          <div class="plat"><span>Dîner</span><span>19:00 – 23:00</span></div>
+          <div class="plat"><span>Ouvert</span><span>tous les jours</span></div>
+        </dl>
+      </section>
+      <section>
+        <h2>À l'ardoise</h2>
+        <div class="plat"><span>Œuf parfait, crème de champignons</span><span>9</span></div>
+        <div class="plat"><span>Filet de bœuf, frites maison</span><span>26</span></div>
+        <div class="plat"><span>Risotto du moment</span><span>19</span></div>
+        <div class="plat"><span>Mousse au chocolat</span><span>8</span></div>
+      </section>
+      <section>
+        <h2>Nous trouver</h2>
+        <p>12 rue des Exemples<br />00000 Ville-Démo<br />01 00 00 00 00</p>
+        <p>Pour réserver, utilisez le bouton en bas à droite.</p>
+      </section>
+
+      <aside class="integration">
+        <h2>Pour la démo : le code d'intégration</h2>
+        <p>Voici la seule ligne que le restaurant colle sur son site pour afficher le bouton « Réserver une table » :</p>
+        <pre><code>&lt;script src="https://evolux-ai-test.vercel.app/widget.js" async&gt;&lt;/script&gt;</code></pre>
+        <p>Les réservations arrivent en direct dans l'onglet Réservations : <a href="/reservations" target="_blank" rel="noopener">ouvrir l'app Evolux</a> (dans ce même navigateur).</p>
+      </aside>
+    </main>
+
+    <footer>Le Comptoir est un restaurant fictif créé pour démontrer Evolux.</footer>
+
+    <script src="/widget.js" async></script>
+  </body>
+</html>

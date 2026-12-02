@@ -33,6 +33,11 @@ export function ReserverPage() {
   useEffect(() => surBaseBloquee(() => setBloquee(true)), []);
   useEffect(() => {
     document.title = `Réserver · ${ETABLISSEMENT.nom}`;
+    // Dans l'iframe, Échap n'atteint pas la page du resto : on lui demande de fermer.
+    if (!dansUneIframe) return;
+    const touche = (e: KeyboardEvent) => e.key === 'Escape' && fermer();
+    document.addEventListener('keydown', touche);
+    return () => document.removeEventListener('keydown', touche);
   }, []);
 
   const { data: creneaux, recharger } = useData(() => services.reservations.disponibilites(jour, personnes, 'en-ligne', maintenant), [jour, personnes, maintenant]);

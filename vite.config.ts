@@ -37,6 +37,11 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/index.html',
+        // Faux site du resto et script d'intégration : jamais remplacés par l'app.
+        navigateFallbackDenylist: [/^\/demo-resto\//, /^\/widget\.js$/],
+        // Une nouvelle version prend la main dès qu'elle est installée (démo : un rechargement suffit).
+        skipWaiting: true,
+        clientsClaim: true,
         runtimeCaching: [
           {
             // Assets statiques (polices, images, scripts hors précache) : Cache First.
