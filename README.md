@@ -39,6 +39,8 @@ A booking module in the style of Zenchef: the restaurant pastes one line on its 
 <script src="https://evolux-ai-test.vercel.app/widget.js" async></script>
 ```
 
+Optional: `data-couleur="#a8462c"` (the restaurant's accent; ignored if white text on it would be hard to read) and `data-nom="Le Comptoir"`. The « Réservation par Evolux » signature always stays in Evolux colours.
+
 The script adds a « Réserver une table » button that opens the form (`/reserver`) in an iframe. There is no server in this version: bookings are stored in the browser (IndexedDB), and tabs of the same browser keep each other up to date (BroadcastChannel). That is why the fake restaurant site is served by the app itself, at `/demo-resto/`.
 
 Booking rules (constants in `src/data/reservations.ts`): lunch 12:00–13:30 and dinner 19:00–21:30 every 30 min, 40 / 60 covers; online 1–8 people, up to 30 days ahead, at least 1 h before; bookings taken by phone in the app can go beyond these limits (with a warning when a service is overbooked).

@@ -3,7 +3,7 @@
  * Pensé pour vivre dans l'iframe ouverte par public/widget.js sur le site du restaurant ; marche aussi seul.
  * Vouvoiement : on parle au client du restaurant, pas à l'équipe.
  */
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { CircleCheck, X } from 'lucide-react';
 import { surBaseBloquee } from '@/data/db';
 import { ERREURS, raisonIndisponible, REGLES } from '@/data/reservations';
@@ -11,12 +11,28 @@ import { jourDe, jourLong } from '@/data/rules';
 import type { Heure, Jour, Reservation } from '@/data/schemas';
 import { ETABLISSEMENT } from '@/data/seed';
 import { services } from '@/data/services';
+import { paletteAccent } from '@/data/theme';
 import { useData, useMaintenant } from '@/data/useData';
 import { Bouton, Logo } from '@/design/ui';
 import { BandeJours, ChampPersonnes, ChampsCoordonnees, GrilleCreneaux, jourCourt, type Coordonnees } from '@/features/reservations/champs';
 
 const dansUneIframe = typeof window !== 'undefined' && window.parent !== window;
 const fermer = () => window.parent.postMessage({ type: 'evolux:fermer' }, '*');
+
+// Habillage aux couleurs du restaurant, passé par widget.js (data-couleur, data-nom) dans l'adresse de l'iframe.
+const reglages = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+const accent = paletteAccent(reglages.get('couleur'));
+const NOM = reglages.get('nom')?.trim().slice(0, 60) || ETABLISSEMENT.nom;
+const INITIALES =
+  NOM === ETABLISSEMENT.nom
+    ? ETABLISSEMENT.initiales
+    : NOM.split(/s+/)
+        .slice(0, 2)
+        .map((m) => m[0]?.toLocaleUpperCase('fr'))
+        .join('');
+const THEME = (accent ? { '--color-prune': accent.prune, '--color-prune-dark': accent.dark, '--color-prune-soft': accent.soft } : undefined) as CSSProperties | undefined;
+/** La signature garde le prune Evolux, quelle que soit la couleur du restaurant. */
+const SIGNATURE = { '--color-prune': '#830034' } as CSSProperties;
 
 export function ReserverPage() {
   const maintenant = useMaintenant();
@@ -32,7 +48,7 @@ export function ReserverPage() {
 
   useEffect(() => surBaseBloquee(() => setBloquee(true)), []);
   useEffect(() => {
-    document.title = `Réserver · ${ETABLISSEMENT.nom}`;
+    document.title = `Réserver · ${NOM}`;
     // Dans l'iframe, Échap n'atteint pas la page du resto : on lui demande de fermer.
     if (!dansUneIframe) return;
     const touche = (e: KeyboardEvent) => e.key === 'Escape' && fermer();
@@ -77,13 +93,13 @@ export function ReserverPage() {
   };
 
   return (
-    <main className="min-h-dvh bg-creme text-craie">
+    <main className="min-h-dvh bg-creme text-craie" style={THEME}>
       <div className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col bg-surface shadow-panel">
         <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div className="flex min-w-0 items-center gap-3">
-            <span aria-hidden className="inline-flex size-9 shrink-0 items-center justify-center rounded-field bg-prune text-sm font-semibold text-white">{ETABLISSEMENT.initiales}</span>
+            <span aria-hidden className="inline-flex size-9 shrink-0 items-center justify-center rounded-field bg-prune text-sm font-semibold text-white">{INITIALES}</span>
             <div className="min-w-0">
-              <p className="truncate font-semibold">{ETABLISSEMENT.nom}</p>
+              <p className="truncate font-semibold">{NOM}</p>
               <p className="text-xs text-muted">Réserver une table</p>
             </div>
           </div>
@@ -136,7 +152,7 @@ export function ReserverPage() {
           </form>
         )}
 
-        <footer className="border-t border-line px-5 py-3 text-center text-xs text-muted">
+        <footer className="border-t border-line px-5 py-3 text-center text-xs text-muted" style={SIGNATURE}>
           Réservation par <Logo className="text-xs text-muted" />
         </footer>
       </div>
@@ -156,7 +172,7 @@ function Confirmation({ r }: { r: Reservation }) {
         <br />
         {r.personnes} {r.personnes > 1 ? 'personnes' : 'personne'} · au nom de {r.nom}
       </p>
-      <p className="text-sm text-muted">{ETABLISSEMENT.nom} vous attend. Pour modifier ou annuler, appelez le restaurant.</p>
+      <p className="text-sm text-muted">{NOM} vous attend. Pour modifier ou annuler, appelez le restaurant.</p>
       {dansUneIframe && (
         <Bouton variante="secondaire" taille="l" className="mt-4" onClick={fermer}>
           Fermer

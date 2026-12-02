@@ -12,10 +12,33 @@
   var origine = script && script.src ? new URL(script.src).origin : window.location.origin;
   var PRUNE = '#830034';
 
+  // Aux couleurs du restaurant : <script src=".../widget.js" data-couleur="#a8462c" data-nom="Le Comptoir" async>.
+  // Couleur refusée (prune gardé) si invalide ou si un texte blanc dessus serait illisible (même règle que src/data/theme.ts).
+  function rgb(c) {
+    var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((c || '').trim());
+    if (!m) return null;
+    var h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1];
+    return [0, 2, 4].map(function (i) { return parseInt(h.slice(i, i + 2), 16); });
+  }
+  function lisibleSurBlanc(c) {
+    var l = c.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 1.05 / (0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] + 0.05) >= 4.5;
+  }
+  var couleurDemandee = script && script.getAttribute('data-couleur');
+  var nom = script && script.getAttribute('data-nom');
+  var c = rgb(couleurDemandee);
+  var accent = c && lisibleSurBlanc(c) ? '#' + c.map(function (v) { return v.toString(16).padStart(2, '0'); }).join('') : null;
+  var fonce = accent ? '#' + c.map(function (v) { return Math.round(v * 0.72).toString(16).padStart(2, '0'); }).join('') : '#5e0025';
+  var COULEUR = accent || PRUNE;
+  var reglages = new URLSearchParams();
+  if (accent) reglages.set('couleur', accent);
+  if (nom) reglages.set('nom', nom);
+  var adresse = origine + '/reserver' + (reglages.toString() ? '?' + reglages : '');
+
   var style = document.createElement('style');
   style.textContent = [
-    '.evx-bouton{position:fixed;right:20px;bottom:20px;z-index:2147483000;display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 20px;border:0;border-radius:999px;background:' + PRUNE + ';color:#fff;font:600 15px/1 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 8px 24px rgb(0 0 0/.18);cursor:pointer}',
-    '.evx-bouton:hover{background:#5e0025}',
+    '.evx-bouton{position:fixed;right:20px;bottom:20px;z-index:2147483000;display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 20px;border:0;border-radius:999px;background:' + COULEUR + ';color:#fff;font:600 15px/1 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 8px 24px rgb(0 0 0/.18);cursor:pointer}',
+    '.evx-bouton:hover{background:' + fonce + '}',
     '.evx-bouton:focus-visible{outline:3px solid #fff;outline-offset:-6px}',
     '.evx-fond{position:fixed;inset:0;z-index:2147483001;display:flex;align-items:center;justify-content:center;background:rgb(28 27 29/.45);animation:evx-in .2s ease-out}',
     '.evx-cadre{width:min(420px,calc(100vw - 32px));height:min(680px,calc(100vh - 32px));border:0;border-radius:16px;background:#fff;box-shadow:0 16px 48px rgb(0 0 0/.25)}',
@@ -44,7 +67,7 @@
     fond.setAttribute('aria-label', 'Réserver une table');
     iframe = document.createElement('iframe');
     iframe.className = 'evx-cadre';
-    iframe.src = origine + '/reserver';
+    iframe.src = adresse;
     iframe.title = 'Réservation';
     fond.appendChild(iframe);
     fond.addEventListener('click', function (e) {

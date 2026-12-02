@@ -1,13 +1,14 @@
 /** Onglet Réservations (équipe) : réservations d'un jour par service, jauge de couverts, statuts. */
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { BookX, Globe, Phone, Plus } from 'lucide-react';
-import { couvertsReserves, REGLES, SERVICES } from '@/data/reservations';
+import { BookX, Check, Ellipsis, Globe, Phone, Plus, RotateCcw, UserX } from 'lucide-react';
+import { actionsCarte, couvertsReserves, REGLES, SERVICES, type ActionCarte } from '@/data/reservations';
 import { ajouterJours, jourDe, jourLong, lundiDe } from '@/data/rules';
 import type { Jour, Reservation, Service, StatutReservation } from '@/data/schemas';
 import { services } from '@/data/services';
 import { useData, useMaintenant, usePageVisible } from '@/data/useData';
-import { Badge, Bouton, cn, EnTetePage, Progression, Squelette, TitreSection, Vide, type TonBadge } from '@/design/ui';
+import { Badge, Bouton, classesBouton, cn, EnTetePage, Progression, Squelette, TitreSection, Vide, type TonBadge } from '@/design/ui';
+import { Feuille } from '@/design/Feuille';
 import { useRetours } from '@/pwa/Ticket';
 import { AjoutReservation } from './AjoutReservation';
 import { BandeJours } from './champs';
@@ -15,7 +16,7 @@ import { BandeJours } from './champs';
 const STATUTS: Record<StatutReservation, { label: string; ton: TonBadge }> = {
   confirmee: { label: 'Confirmée', ton: 'neutre' },
   venue: { label: 'Venue', ton: 'conforme' },
-  'no-show': { label: 'Pas venue', ton: 'alerte' },
+  'no-show': { label: 'No-show', ton: 'alerte' },
   annulee: { label: 'Annulée', ton: 'neutre' },
 };
 const TITRES: Record<Service, string> = { midi: 'Midi', soir: 'Soir' };
@@ -74,7 +75,7 @@ export function ReservationsPage() {
           <p className="text-sm text-muted">{total} couverts réservés ce jour-là</p>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-8 desk:grid-cols-2 desk:gap-6">
             {SERVICES.map((sv) => (
-              <SectionService key={sv} service={sv} jour={jour} reservations={data.reservations.filter((r) => r.service === sv)} />
+              <SectionService key={sv} service={sv} jour={jour} maintenant={maintenant} reservations={data.reservations.filter((r) => r.service === sv)} />
             ))}
           </div>
         </>
@@ -85,7 +86,7 @@ export function ReservationsPage() {
   );
 }
 
-function SectionService({ service, jour, reservations }: { service: Service; jour: Jour; reservations: Reservation[] }) {
+function SectionService({ service, jour, maintenant, reservations }: { service: Service; jour: Jour; maintenant: Date; reservations: Reservation[] }) {
   const capacite = REGLES.services[service].capacite;
   const couverts = couvertsReserves(reservations, jour, service);
   const taux = couverts / capacite;
@@ -102,7 +103,7 @@ function SectionService({ service, jour, reservations }: { service: Service; jou
         <ul className="space-y-2">
           {reservations.map((r, i) => (
             <li key={r.id} className="animate-rise" style={{ animationDelay: `${i * 30}ms` }}>
-              <LigneReservation r={r} />
+              <CarteReservation r={r} maintenant={maintenant} />
             </li>
           ))}
         </ul>
@@ -111,23 +112,82 @@ function SectionService({ service, jour, reservations }: { service: Service; jou
   );
 }
 
-function LigneReservation({ r }: { r: Reservation }) {
-  const { notifier } = useRetours();
+/** Ce que dit la notification après un changement de statut (et qu'on peut défaire 5 s). */
+const APRES: Record<StatutReservation, string> = {
+  venue: 'Marquée arrivée',
+  'no-show': 'Marquée no-show',
+  confirmee: 'Remise à confirmée',
+  annulee: 'Réservation annulée',
+};
+const ACTIONS: Record<Exclude<ActionCarte, 'appeler'>, { label: string; Icone: typeof Check; statut: StatutReservation }> = {
+  arrives: { label: 'Arrivés', Icone: Check, statut: 'venue' },
+  'no-show': { label: 'No-show', Icone: UserX, statut: 'no-show' },
+  retablir: { label: 'Rétablir', Icone: RotateCcw, statut: 'confirmee' },
+};
+const telAffiche = (t: string) => (/^0\d{9}$/.test(t) ? t.replace(/(\d{2})(?=\d)/g, '$1 ') : t);
+
+/**
+ * Carte d'une réservation, pensée pour le plein service : un geste principal en gros (48 px),
+ * le reste dans « ⋯ ». Chaque changement est immédiat et se défait pendant 5 s depuis la notification.
+ */
+function CarteReservation({ r, maintenant }: { r: Reservation; maintenant: Date }) {
+  const { notifier, retirer } = useRetours();
+  const [menu, setMenu] = useState(false);
   const annulee = r.statut === 'annulee';
   const nouvelle = r.origine === 'en-ligne' && !r.vueLe;
   const Origine = r.origine === 'en-ligne' ? Globe : Phone;
+  const { principale, secondaire } = actionsCarte(r, maintenant);
 
-  const changer = async (statut: StatutReservation, titre: string) => {
+  const changer = async (statut: StatutReservation) => {
+    setMenu(false);
+    const avant = r.statut;
     try {
       await services.reservations.changerStatut(r.id, statut);
-      notifier({ type: 'valide', titre, texte: `${r.nom}, ${r.personnes} pers. à ${r.heure}` });
     } catch (e) {
       notifier({ type: 'alerte', titre: 'Action impossible', texte: e instanceof Error ? e.message : String(e) });
+      return;
     }
+    const id = notifier({
+      type: 'valide',
+      titre: APRES[statut],
+      texte: `${r.nom}, ${r.personnes} pers. à ${r.heure}`,
+      action: {
+        label: 'Annuler',
+        onClick: () => {
+          retirer(id);
+          services.reservations.changerStatut(r.id, avant).catch((e: unknown) =>
+            notifier({ type: 'alerte', titre: 'Retour impossible', texte: e instanceof Error ? e.message : String(e) }),
+          );
+        },
+      },
+    });
   };
 
+  const bouton = (a: ActionCarte, rang: 'principale' | 'secondaire') => {
+    const variante = rang === 'principale' ? 'primaire' : 'secondaire';
+    if (a === 'appeler')
+      return (
+        <a key={a} href={`tel:${r.telephone}`} className={cn(classesBouton({ variante, taille: 'l' }), 'flex-1')}>
+          <Phone className="size-5" aria-hidden />
+          Appeler
+        </a>
+      );
+    const { label, Icone, statut } = ACTIONS[a];
+    return (
+      <Bouton key={a} variante={variante} taille="l" icone={<Icone className="size-5" aria-hidden />} className="flex-1" onClick={() => void changer(statut)}>
+        {label}
+      </Bouton>
+    );
+  };
+
+  const plus = (
+    <Bouton variante="fantome" taille="l" carre className={principale || secondaire ? undefined : '-mb-2 -mr-2'} aria-label={`Plus d'actions pour ${r.nom}, ${r.heure}`} onClick={() => setMenu(true)}>
+      <Ellipsis className="size-5" aria-hidden />
+    </Bouton>
+  );
+
   return (
-    <div className={cn('rounded-card bg-surface p-3 pr-4 shadow-card ring-1 ring-inset', nouvelle ? 'ring-prune/40' : 'ring-line', annulee && 'opacity-60')}>
+    <div className={cn('rounded-card bg-surface p-3 shadow-card ring-1 ring-inset', nouvelle ? 'ring-prune/40' : 'ring-line', annulee && 'opacity-70')}>
       <div className="flex items-start gap-3">
         <span className={cn('tabular w-12 shrink-0 pt-0.5 text-[0.9375rem] font-semibold', annulee && 'line-through')}>{r.heure}</span>
         <div className="min-w-0 flex-1">
@@ -138,27 +198,54 @@ function LigneReservation({ r }: { r: Reservation }) {
           <p className="flex items-center gap-1.5 text-sm text-muted">
             <Origine className="size-3.5 shrink-0" aria-hidden />
             <span className="sr-only">{r.origine === 'en-ligne' ? 'Réservée en ligne' : 'Réservée par téléphone'}</span>
-            <span className="tabular">{/^0\d{9}$/.test(r.telephone) ? r.telephone.replace(/(\d{2})(?=\d)/g, '$1 ') : r.telephone}</span>
+            <span className="tabular">{telAffiche(r.telephone)}</span>
           </p>
           {r.note && <p className="mt-1 text-sm text-craie">« {r.note} »</p>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {nouvelle && <Badge ton="marque">Nouvelle</Badge>}
           <Badge ton={STATUTS[r.statut].ton}>{STATUTS[r.statut].label}</Badge>
+          {!principale && !secondaire && plus}
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap justify-end gap-1.5 border-t border-line pt-2">
-        {annulee ? (
-          <Bouton variante="fantome" taille="s" onClick={() => void changer('confirmee', 'Réservation rétablie')}>Rétablir</Bouton>
-        ) : (
-          <>
-            {r.statut !== 'venue' && <Bouton variante="secondaire" taille="s" onClick={() => void changer('venue', 'Marquée venue')}>Venue</Bouton>}
-            {r.statut !== 'no-show' && <Bouton variante="fantome" taille="s" onClick={() => void changer('no-show', 'Marquée pas venue')}>Pas venue</Bouton>}
-            {r.statut !== 'confirmee' && <Bouton variante="fantome" taille="s" onClick={() => void changer('confirmee', 'Statut remis à confirmée')}>Remettre à confirmée</Bouton>}
-            <Bouton variante="danger" taille="s" onClick={() => void changer('annulee', 'Réservation annulée')}>Annuler</Bouton>
-          </>
-        )}
-      </div>
+      {(principale || secondaire) && (
+        <div className="mt-3 flex items-center gap-2">
+          {secondaire && bouton(secondaire, 'secondaire')}
+          {principale && bouton(principale, 'principale')}
+          {plus}
+        </div>
+      )}
+
+      <Feuille ouverte={menu} onFermer={() => setMenu(false)} surtitre={`${r.heure} · ${r.personnes} pers.`} titre={r.nom}>
+        <div className="flex flex-col gap-2">
+          {r.telephone && (
+            <a href={`tel:${r.telephone}`} className={classesBouton({ variante: 'secondaire', taille: 'l', plein: true })}>
+              <Phone className="size-5" aria-hidden />
+              Appeler le {telAffiche(r.telephone)}
+            </a>
+          )}
+          {r.statut !== 'venue' && !annulee && (
+            <Bouton variante="secondaire" taille="l" plein onClick={() => void changer('venue')}>
+              Marquer arrivée
+            </Bouton>
+          )}
+          {r.statut !== 'no-show' && !annulee && (
+            <Bouton variante="secondaire" taille="l" plein onClick={() => void changer('no-show')}>
+              Marquer no-show
+            </Bouton>
+          )}
+          {r.statut !== 'confirmee' && (
+            <Bouton variante="secondaire" taille="l" plein onClick={() => void changer('confirmee')}>
+              {annulee ? 'Rétablir la réservation' : 'Remettre à confirmée'}
+            </Bouton>
+          )}
+          {!annulee && (
+            <Bouton variante="danger" taille="l" plein className="mt-2" onClick={() => void changer('annulee')}>
+              Annuler la réservation
+            </Bouton>
+          )}
+        </div>
+      </Feuille>
     </div>
   );
 }

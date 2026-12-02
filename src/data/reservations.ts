@@ -12,6 +12,8 @@ export const REGLES = {
   personnesMaxTelephone: 30,
   joursAVenir: 30,
   delaiMinutes: 60,
+  // « No-show » ne se propose qu'une fois ce retard dépassé : avant, le client est juste en retard.
+  noShowApresMinutes: 15,
 } as const;
 
 export const SERVICES: Service[] = ['midi', 'soir'];
@@ -111,4 +113,14 @@ export function verifierDemande(d: DemandeReservation, reservations: Reservation
   if (!assezTot(d.jour, d.heure, maintenant)) return ERREURS.passe;
   if (couvertsReserves(reservations, d.jour, service) + d.personnes > REGLES.services[service].capacite) return ERREURS.complet;
   return null;
+}
+
+export type ActionCarte = 'arrives' | 'appeler' | 'no-show' | 'retablir';
+
+/** Boutons d'une carte de réservation selon son statut et l'heure : le geste utile, rien d'autre. */
+export function actionsCarte(r: Reservation, maintenant: Date): { principale: ActionCarte | null; secondaire: ActionCarte | null } {
+  if (r.statut === 'annulee') return { principale: 'retablir', secondaire: null };
+  if (r.statut !== 'confirmee') return { principale: null, secondaire: null };
+  const enRetard = maintenant.getTime() >= dateDe(r.jour, r.heure).getTime() + REGLES.noShowApresMinutes * 60_000;
+  return { principale: 'arrives', secondaire: enRetard ? 'no-show' : r.telephone ? 'appeler' : null };
 }

@@ -27,6 +27,16 @@ type BoutonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   iconeApres?: ReactNode;
 };
 
+/** Classes d'un bouton, pour donner son style à un lien (ex. `tel:`). */
+export const classesBouton = ({ variante = 'primaire', taille = 'm', plein, carre }: Pick<BoutonProps, 'variante' | 'taille' | 'plein' | 'carre'>) =>
+  cn(
+    'inline-flex shrink-0 select-none items-center justify-center rounded-field font-semibold transition-[background,filter] duration-150 disabled:pointer-events-none disabled:opacity-40',
+    STYLES_BOUTON[variante],
+    carre ? TAILLES_CARRE[taille] : TAILLES_BOUTON[taille],
+    '[&>svg]:shrink-0',
+    plein && 'w-full',
+  );
+
 export const Bouton = forwardRef<HTMLButtonElement, BoutonProps>(function Bouton(
   { variante = 'primaire', taille = 'm', plein, carre, icone, iconeApres, className, children, type = 'button', ...rest },
   ref,
@@ -35,14 +45,7 @@ export const Bouton = forwardRef<HTMLButtonElement, BoutonProps>(function Bouton
     <button
       ref={ref}
       type={type}
-      className={cn(
-        'inline-flex shrink-0 select-none items-center justify-center rounded-field font-semibold transition-[background,filter] duration-150 disabled:pointer-events-none disabled:opacity-40',
-        STYLES_BOUTON[variante],
-        carre ? TAILLES_CARRE[taille] : TAILLES_BOUTON[taille],
-        '[&>svg]:shrink-0',
-        plein && 'w-full',
-        className,
-      )}
+      className={cn(classesBouton({ variante, taille, plein, carre }), className)}
       {...rest}
     >
       {icone}
