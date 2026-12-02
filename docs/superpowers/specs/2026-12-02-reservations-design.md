@@ -6,9 +6,9 @@ Date : 2026-12-02 · Branche : `feat/reservations` · Statut : à valider
 
 Le tech lead veut voir si Evolux peut proposer un module de réservation qu'un restaurant colle sur **son propre site** (comme Zenchef) : le client réserve sans quitter le site du resto, et l'équipe voit la réservation arriver dans Evolux.
 
-Ce livrable est une **démo** pour convaincre le tech lead, pas un produit en production. Elle se présente sur **un seul ordinateur** : un onglet « site du restaurant », un onglet « app Evolux », côte à côte.
+Ce livrable est une **démo** pour convaincre le tech lead, pas un produit en production. Le tech lead l'ouvre **lui-même, sur la version en ligne (Vercel)**, dans **un seul navigateur** : un onglet « site du restaurant », un onglet « app Evolux ».
 
-**Réussite :** devant le tech lead, on réserve depuis le faux site du resto et la réservation apparaît dans l'onglet Réservations de l'app, sans recharger, avec le total de couverts du service mis à jour. Le code d'intégration tient en une ligne et ressemble à ce qu'un vrai resto collerait.
+**Réussite :** le tech lead réserve depuis le faux site du resto et la réservation apparaît dans l'onglet Réservations de l'app, sans recharger, avec le total de couverts du service mis à jour. Le code d'intégration tient en une ligne et ressemble à ce qu'un vrai resto collerait.
 
 ## Objectifs
 
@@ -39,7 +39,9 @@ Ce livrable est une **démo** pour convaincre le tech lead, pas un produit en pr
 - Données en **IndexedDB** via `idb` ([src/data/db.ts](../../../src/data/db.ts)), base en **version 1**. Les écrans ne parlent qu'à l'interface `Services` ([src/data/services.ts](../../../src/data/services.ts)) — les réservations suivent la même règle, pour que l'approche B ne soit qu'une autre implémentation.
 - Le bus de changement actuel (`surChangement` / `signaler`) est un `EventTarget` **interne à l'onglet** : il ne prévient pas les autres onglets.
 - `AppShell` redirige vers `/connexion` si on n'est pas connecté : le module public doit être **hors de `AppShell`**.
-- PWA (vite-plugin-pwa / workbox) avec `navigateFallback: '/index.html'` : les pages statiques de démo ne doivent pas être avalées par ce repli.
+- PWA (vite-plugin-pwa / workbox) avec `navigateFallback: '/index.html'` et `registerType: 'prompt'` : les pages statiques de démo ne doivent pas être avalées par ce repli, et un navigateur qui a déjà l'ancienne version garde l'ancien `index.html` en cache tant que la mise à jour n'est pas acceptée.
+- Hébergement : **Vercel** (https://evolux-ai-test.vercel.app), relié au dépôt GitHub `GNoChance/Evolux_ai_test`. Aucun `vercel.json` dans le dépôt : vérifier que les adresses profondes (`/reserver`, `/reservations`) répondent bien au premier chargement, sinon ajouter la réécriture SPA (en excluant `/demo-resto/` et les fichiers statiques).
+- Pas de serveur : chaque navigateur a ses propres données. Les réservations faites dans le navigateur du tech lead n'existent que dans ce navigateur.
 - Barre du bas sur téléphone : déjà **6 onglets**.
 - Données de démo : aucun nom de client réel ([src/data/seed.ts](../../../src/data/seed.ts)).
 - DA « Prune » sobre, composants dans [src/design/](../../../src/design/), textes en français, tutoiement côté équipe.
@@ -48,11 +50,12 @@ Ce livrable est une **démo** pour convaincre le tech lead, pas un produit en pr
 
 | | Approche | Pour | Contre |
 |---|---|---|---|
-| **A (retenue)** | Tout dans l'app, sans serveur. Module = route publique de l'app chargée en iframe depuis un faux site sur un autre port ; données en IndexedDB ; synchro entre onglets par `BroadcastChannel`. | Rapide, aucun compte à créer ; montre la vraie mécanique d'une extension (script + iframe servie par l'éditeur, comme Zenchef) ; passage à B localisé dans `Services`. | Démo sur un seul ordinateur. Sur un vrai domaine tiers, le stockage de l'iframe serait cloisonné : c'est précisément ce que B résoudra. |
-| B | Mêmes écrans, réservations dans Supabase. | Réservation depuis un téléphone, vraie démo deux appareils. | ~2× le travail, bloqué tant que le compte Supabase n'existe pas, sécurisation du formulaire public. |
-| C (écartée) | Notre propre petit serveur. | — | Plus d'infra que Supabase, alors que le projet a déjà choisi Supabase. |
+| A (abandonnée) | Sans serveur, faux site sur une autre adresse (autre port en local). | Adresse distincte crédible. | Ne marche qu'en local : en ligne, deux sites différents → stockage de l'iframe cloisonné, les réservations n'arriveraient jamais dans l'app. Incompatible avec « le tech lead teste sur Vercel ». |
+| **A′ (retenue)** | Sans serveur, faux site **sur la même adresse que l'app** (`/demo-resto/`). Module = route publique de l'app chargée en iframe ; données en IndexedDB ; synchro entre onglets par `BroadcastChannel`. | Marche sur Vercel dans le navigateur du tech lead, aucun compte à créer, le plus rapide ; montre la mécanique d'une extension (script + iframe servie par l'éditeur) ; passage à B localisé dans `Services`. | Le faux site et l'app ont visiblement la même adresse ; pas de réservation depuis un autre appareil. |
+| B (refusée) | Réservations dans Supabase, faux site sur son propre projet Vercel. | Adresse distincte, réservation depuis un téléphone. | Compte Supabase à créer, ~2× le travail, sécurisation des données clients. L'utilisateur a choisi « sans Supabase ». |
+| C (écartée) | Notre propre serveur ou une base hébergée chez Vercel. | — | Autant de configuration que Supabase, direction non choisie par le projet. |
 
-**Choix : A**, validé par l'utilisateur le 2026-12-02.
+**Choix : A′**, décidé par l'utilisateur le 2026-12-02 (démo sur Vercel, sans Supabase).
 
 ## Conception
 
@@ -85,8 +88,12 @@ Base : passer `ouvrirDB` en **version 2**, avec un `upgrade(db, oldVersion)` qui
 
 ### Conditions de la démo
 
-- Lancée en local avec `npm run build && npm run preview` (localhost:4173), dans un **profil Chrome neuf ou une fenêtre de navigation privée** : aucun ancien service worker ni ancienne base. Pas de déploiement dans ce lot.
-- Le plan inclut une courte **check-list d'avant-démo** dans le README (commande, profil neuf, ordre d'ouverture des onglets, connexion à l'app).
+- Le tech lead ouvre lui-même **https://evolux-ai-test.vercel.app/demo-resto/** dans son navigateur, réserve, puis ouvre l'app (`/reservations`, connexion avec l'accès existant) dans un autre onglet du **même navigateur**.
+- **Ancienne version en cache :** un navigateur qui a déjà visité Evolux a l'ancien service worker, qui servirait l'ancien `index.html` à l'iframe (→ `/reserver` tomberait sur la connexion). Le constructeur choisit la parade (par ex. activer la nouvelle version sans attendre pour cette livraison) et la **teste dans un navigateur qui avait l'ancienne version**.
+- **Mise en ligne :** pousser la branche `feat/reservations` (Vercel crée normalement une adresse de prévisualisation) ; vérifier d'abord sur cette adresse. Si elle est protégée par la connexion Vercel, ou pour la démo finale, fusionner dans `main` **uniquement avec le feu vert de l'utilisateur**.
+- Tester d'abord en local avec `npm run build && npm run preview` (localhost:4173).
+- Le plan inclut une courte **check-list d'avant-démo** dans le README (adresse à ouvrir, ordre des onglets, connexion à l'app, quoi faire si l'ancienne version s'affiche).
+- Ne jamais écrire les identifiants de connexion dans le dépôt, le README ou les tests.
 
 Données de démo : quelques réservations inventées sur aujourd'hui et les jours suivants (pour que l'onglet ne soit pas vide), ajoutées aussi aux bases déjà amorcées via un drapeau `meta` (`reservations-v1`), sur le modèle de `completerVentes`.
 
@@ -162,16 +169,14 @@ Le script, sans dépendance et autonome :
 - ferme la surcouche sur clic à l'extérieur, `Échap`, ou message `evolux:fermer` venant de cette origine (vérifier `event.origin`) ;
 - sur petit écran, la surcouche prend tout l'écran.
 
-### Faux site du restaurant — dossier `demo-resto/`, sur une **adresse distincte**
+### Faux site du restaurant — `public/demo-resto/index.html`, **même adresse que l'app**
 
-Décision de l'utilisateur (2026-12-02) : le faux site tourne sur une autre adresse que l'app, pour que le module soit réellement intégré « chez quelqu'un d'autre », comme Zenchef.
+Décision de l'utilisateur (2026-12-02) : démo sur Vercel, sans Supabase → le faux site est servi par l'app elle-même, à `https://evolux-ai-test.vercel.app/demo-resto/`. C'est ce qui permet à l'iframe du module de partager les données (IndexedDB, `BroadcastChannel`) avec l'onglet de l'app.
 
-- Dossier `demo-resto/` à la racine du dépôt (hors de `public/`, donc pas servi par l'app ni précaché par la PWA).
-- Servi sur **http://localhost:5500** par un petit serveur statique Node sans dépendance (`scripts/demo-resto.mjs`), lancé par `npm run demo:resto`. L'app reste sur **http://localhost:4173** (`npm run preview`).
-- Page vitrine statique « Le Comptoir » (adresse, horaires, carte en quelques lignes, aplat ou illustration), dans un style **volontairement différent** de la DA Evolux, pour qu'on sente « le site d'un autre ». N'imite aucun vrai restaurant.
-- Contient `<script src="http://localhost:4173/widget.js" async></script>` et, en bas, un encart « Code d'intégration » qui montre cette ligne (utile pendant la démo).
-- Côté app : exclure `/widget.js` du repli de navigation de la PWA (`navigateFallbackDenylist`) ; vérifier que `/reserver` se charge bien dans une iframe depuis localhost:5500 (pas d'en-tête qui interdise l'intégration).
-- **Première tâche du plan, avant tout le reste : vérifier le partage des données.** Les deux adresses ne diffèrent que par le port, donc c'est le même « site » pour le navigateur, et l'iframe devrait partager IndexedDB et `BroadcastChannel` avec l'onglet de l'app. Le prouver avec un essai jetable dans Chrome (écrire depuis l'iframe sur :5500, lire dans l'onglet :4173). Si ça ne marche pas, s'arrêter et revenir vers l'utilisateur avant de continuer.
+- Page vitrine statique « Le Comptoir » (adresse, horaires, carte en quelques lignes, aplat ou illustration), dans un style **volontairement différent** de la DA Evolux, pour qu'on sente « le site d'un autre » malgré l'adresse commune. N'imite aucun vrai restaurant.
+- Contient `<script src="/widget.js" async></script>` et, en bas, un encart « Code d'intégration » qui montre la ligne qu'un resto collerait, avec l'adresse complète (`https://evolux-ai-test.vercel.app/widget.js`), plus un lien « Ouvrir l'app Evolux » vers `/reservations` dans un nouvel onglet.
+- Le script garde malgré tout la logique d'une vraie extension (origine déduite de `currentScript.src`, vérification de `event.origin`), pour que le passage à un vrai site tiers (approche B) ne change rien côté resto.
+- Exclure `/demo-resto/` et `/widget.js` du repli de navigation de la PWA (`navigateFallbackDenylist`) et vérifier en `npm run preview` puis en ligne.
 
 ### Onglet Réservations (côté équipe) — route `/reservations`
 
@@ -195,7 +200,8 @@ Décision de l'utilisateur (2026-12-02) : le faux site tourne sur une autre adre
 - Capacité **par service** uniquement, pas par créneau ni par table.
 - Règles en **constantes** (horaires, capacités, J+30, 1 h, 8 personnes), pas d'écran de réglages.
 - **Ajout manuel** de réservations par l'équipe inclus (peu de travail en plus, très naturel dans la démo), avec des **règles assouplies** (groupes > 8, dernière minute, surbooking avec avertissement).
-- Démo en **local (`npm run preview`) dans un profil neuf**, plus gardes de migration `blocking` / `blocked`.
+- Gardes de migration `blocking` / `blocked`, et parade contre l'ancienne version en cache.
+- Démo d'abord sur l'**adresse de prévisualisation Vercel** de la branche ; fusion dans `main` seulement sur feu vert.
 - **Vouvoiement** dans le module client, tutoiement conservé dans l'app.
 - 7ᵉ onglet dans la barre du bas sur téléphone, libellé court « Résas ».
 
