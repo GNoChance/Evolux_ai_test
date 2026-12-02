@@ -16,6 +16,9 @@ import { PlanningPage } from './features/planning/PlanningPage';
 import { HaccpPage } from './features/haccp/HaccpPage';
 import { ConnexionPage } from './features/connexion/ConnexionPage';
 import { ChiffresPage } from './features/chiffres/ChiffresPage';
+import { ServicePage } from './features/service/ServicePage';
+import { TablePage } from './features/service/TablePage';
+import { ProductionPage } from './features/service/ProductionPage';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -31,6 +34,10 @@ createRoot(document.getElementById('root')!).render(
             <Route path="planning" element={<PlanningPage />} />
             <Route path="haccp" element={<HaccpPage />} />
             <Route path="chiffres" element={<ChiffresPage />} />
+            <Route path="service" element={<ServicePage />} />
+            <Route path="service/:tableId" element={<TablePage />} />
+            <Route path="bar" element={<ProductionPage poste="bar" />} />
+            <Route path="cuisine" element={<ProductionPage poste="cuisine" />} />
             <Route path="*" element={<AccueilPage />} />
           </Route>
         </Routes>

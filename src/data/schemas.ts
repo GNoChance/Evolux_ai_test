@@ -112,3 +112,84 @@ export const ZONES: Record<Zone, string> = {
   surgele: 'Surgelés',
   boissons: 'Boissons',
 };
+
+// ─── Prise de commande ───
+export type PosteProduction = 'bar' | 'cuisine';
+export type Vague = 'boisson' | 'entree' | 'plat' | 'dessert';
+export type StatutLigne = 'brouillon' | 'envoyee' | 'en-preparation' | 'prete' | 'servie' | 'annulee';
+
+/** Quantité d'un produit du stock consommée par une portion (dans l'unité du produit). */
+export interface IngredientRecette {
+  produitId: Id;
+  quantite: number;
+}
+
+export interface OptionArticle {
+  libelle: string; // ex. « Cuisson »
+  choix: string[];
+}
+
+export interface Article {
+  id: Id;
+  nom: string;
+  categorie: string; // Entrées, Plats, Desserts, Boissons…
+  prix: number; // € TTC
+  poste: PosteProduction;
+  recette: IngredientRecette[];
+  options?: OptionArticle;
+  allergenes?: string[];
+}
+
+export interface TableSalle {
+  id: Id;
+  nom: string;
+  places: number;
+}
+
+export interface LigneCommande {
+  id: Id;
+  articleId: Id;
+  nom: string;
+  prix: number; // figé à la vente
+  quantite: number;
+  poste: PosteProduction;
+  vague: Vague;
+  statut: StatutLigne;
+  note?: string;
+  allergie?: string; // champ dédié, jamais mélangé à la note
+  options?: string; // choix retenu (ex. « À point »)
+  creeeA: string; // ISO
+  envoyeeA?: string;
+  priseEnChargeA?: string;
+  preteA?: string;
+  servieA?: string;
+  annuleeA?: string;
+  motifAnnulation?: string;
+  /** Vrai si le produit était déjà lancé : le stock n'est pas réintégré. */
+  perte?: boolean;
+  /** Ce qui a réellement été retiré du stock à l'envoi (sert à réintégrer à l'identique). */
+  consommation?: IngredientRecette[];
+}
+
+export interface EvenementCommande {
+  a: string; // ISO
+  par: string; // Salle, Bar, Cuisine
+  action: string;
+}
+
+export interface Commande {
+  id: Id;
+  tableId: Id;
+  couverts: number;
+  ouverteA: string; // ISO
+  clotureeA?: string;
+  lignes: LigneCommande[];
+  historique: EvenementCommande[];
+}
+
+export const VAGUES: Record<Vague, string> = {
+  boisson: 'Boissons',
+  entree: 'Entrées',
+  plat: 'Plats',
+  dessert: 'Desserts',
+};

@@ -6,6 +6,8 @@ import { X } from 'lucide-react';
 export function Feuille({ ouverte, onFermer, titre, surtitre, children, pied }: { ouverte: boolean; onFermer: () => void; titre: string; surtitre?: string; children: ReactNode; pied?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = useId();
+  const fermerRef = useRef(onFermer);
+  fermerRef.current = onFermer; // évite de relancer l'effet (et de revoler le focus) à chaque rendu du parent
 
   useEffect(() => {
     if (!ouverte) return;
@@ -14,7 +16,7 @@ export function Feuille({ ouverte, onFermer, titre, surtitre, children, pied }: 
       const cible = ref.current?.querySelector<HTMLElement>('input, select, textarea, button:not([data-fermer])') ?? ref.current;
       cible?.focus();
     }, 50);
-    const touche = (e: KeyboardEvent) => e.key === 'Escape' && onFermer();
+    const touche = (e: KeyboardEvent) => e.key === 'Escape' && fermerRef.current();
     document.addEventListener('keydown', touche);
     document.body.style.overflow = 'hidden';
     return () => {
@@ -23,7 +25,7 @@ export function Feuille({ ouverte, onFermer, titre, surtitre, children, pied }: 
       document.body.style.overflow = '';
       precedent?.focus();
     };
-  }, [ouverte, onFermer]);
+  }, [ouverte]);
 
   if (!ouverte) return null;
   return createPortal(

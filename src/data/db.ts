@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Creneau, Employe, Livraison, PointControle, Pointage, Produit, Releve, VenteJour } from './schemas';
-import { genererDemo, genererVentes } from './seed';
+import type { Article, Commande, Creneau, Employe, Livraison, PointControle, Pointage, Produit, Releve, TableSalle, VenteJour } from './schemas';
+import { genererCarte, genererDemo, genererTables, genererVentes } from './seed';
 
 interface EvoluxDB extends DBSchema {
   produits: { key: string; value: Produit };
@@ -11,6 +11,9 @@ interface EvoluxDB extends DBSchema {
   points: { key: string; value: PointControle };
   releves: { key: string; value: Releve; indexes: { jour: string } };
   ventes: { key: string; value: VenteJour };
+  articles: { key: string; value: Article };
+  tables: { key: string; value: TableSalle };
+  commandes: { key: string; value: Commande };
   meta: { key: string; value: { cle: string; valeur: string } };
 }
 
@@ -20,17 +23,14 @@ export type DB = IDBPDatabase<EvoluxDB>;
 let dbPromise: Promise<DB> | null = null;
 
 export function ouvrirDB(nom = 'evolux'): Promise<DB> {
-  dbPromise ??= openDB<EvoluxDB>(nom, 1, {
-    upgrade(db) {
-      db.createObjectStore('produits', { keyPath: 'id' });
-      db.createObjectStore('employes', { keyPath: 'id' });
-      db.createObjectStore('creneaux', { keyPath: 'id' }).createIndex('jour', 'jour');
-      db.createObjectStore('pointages', { keyPath: 'id' }).createIndex('jour', 'jour');
-      db.createObjectStore('livraisons', { keyPath: 'id' }).createIndex('jour', 'jour');
-      db.createObjectStore('points', { keyPath: 'id' });
-      db.createObjectStore('releves', { keyPath: 'id' }).createIndex('jour', 'jour');
-      db.createObjectStore('ventes', { keyPath: 'jour' });
-      db.createObjectStore('meta', { keyPath: 'cle' });
+  dbPromise ??= openDB<EvoluxDB>(nom, 2, {
+    upgrade(db, oldVersion) {
+      if (oldVersion < 1) creerStoresV1(db);
+      if (oldVersion < 2) {
+        db.createObjectStore('articles', { keyPath: 'id' });
+        db.createObjectStore('tables', { keyPath: 'id' });
+        db.createObjectStore('commandes', { keyPath: 'id' });
+      }
     },
   }).then(async (db) => {
     await amorcer(db);
@@ -39,10 +39,27 @@ export function ouvrirDB(nom = 'evolux'): Promise<DB> {
   return dbPromise;
 }
 
+function creerStoresV1(db: IDBPDatabase<EvoluxDB>) {
+  db.createObjectStore('produits', { keyPath: 'id' });
+  db.createObjectStore('employes', { keyPath: 'id' });
+  db.createObjectStore('creneaux', { keyPath: 'id' }).createIndex('jour', 'jour');
+  db.createObjectStore('pointages', { keyPath: 'id' }).createIndex('jour', 'jour');
+  db.createObjectStore('livraisons', { keyPath: 'id' }).createIndex('jour', 'jour');
+  db.createObjectStore('points', { keyPath: 'id' });
+  db.createObjectStore('releves', { keyPath: 'id' }).createIndex('jour', 'jour');
+  db.createObjectStore('ventes', { keyPath: 'jour' });
+  db.createObjectStore('meta', { keyPath: 'cle' });
+}
+
 /** Remplit la base de démonstration au premier lancement (une seule fois). */
 async function amorcer(db: DB) {
   const deja = await db.get('meta', 'amorce');
-  if (deja) return completerVentes(db);
+  if (!deja) await premierAmorcage(db);
+  await completerVentes(db);
+  await completerCommande(db);
+}
+
+async function premierAmorcage(db: DB) {
   const demo = genererDemo(new Date());
   const tx = db.transaction(['produits', 'employes', 'creneaux', 'pointages', 'livraisons', 'points', 'releves', 'ventes', 'meta'], 'readwrite');
   await Promise.all([
@@ -79,4 +96,14 @@ async function completerVentes(db: DB) {
 /** Pour les tests. */
 export function reinitialiserConnexion() {
   dbPromise = null;
+}
+
+/** Bases créées avant la prise de commande : on ajoute la carte et le plan de salle (sans écraser l'existant). */
+async function completerCommande(db: DB) {
+  if (await db.get('meta', 'commande-v1')) return;
+  const tx = db.transaction(['articles', 'tables', 'meta'], 'readwrite');
+  for (const a of genererCarte()) if (!(await tx.objectStore('articles').get(a.id))) await tx.objectStore('articles').put(a);
+  for (const t of genererTables()) if (!(await tx.objectStore('tables').get(t.id))) await tx.objectStore('tables').put(t);
+  await tx.objectStore('meta').put({ cle: 'commande-v1', valeur: new Date().toISOString() });
+  await tx.done;
 }

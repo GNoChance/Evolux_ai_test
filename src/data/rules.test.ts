@@ -3,6 +3,7 @@ import type { Creneau, Pointage, PointControle, Releve } from './schemas';
 import {
   ajouterJours, dureeMinutes, etatControle, joursAvantDlc, jourDe, jourSaisissable, lundiDe,
   niveauStock, remplissage, statutPresence,
+  consommationLigne, disponibilite, portionsPossibles, statutCommande, suggestionVente, totalCommande, vagueParDefaut,
 } from './rules';
 
 describe('jourDe / ajouterJours', () => {
@@ -153,5 +154,74 @@ describe('jourSaisissable', () => {
   });
   it('futur refusé', () => {
     expect(jourSaisissable('2026-11-13', '2026-11-12')).toBe(false);
+  });
+});
+
+describe('disponibilité des articles', () => {
+  const stock = [
+    { id: 'a', quantite: 1 },
+    { id: 'b', quantite: 0.5 },
+  ];
+  it('ok quand il reste plus de 3 portions', () => {
+    expect(disponibilite({ recette: [{ produitId: 'a', quantite: 0.1 }] }, stock)).toEqual({ etat: 'ok', portions: 10 });
+  });
+  it('« plus que N » quand N ≤ 3', () => {
+    expect(disponibilite({ recette: [{ produitId: 'a', quantite: 0.1 }, { produitId: 'b', quantite: 0.2 }] }, stock)).toEqual({ etat: 'peu', portions: 2 });
+    expect(disponibilite({ recette: [{ produitId: 'a', quantite: 0.25 }] }, stock).etat).toBe('ok');
+    expect(disponibilite({ recette: [{ produitId: 'a', quantite: 0.34 }] }, stock).etat).toBe('peu');
+  });
+  it("épuisé dès qu'un ingrédient manque pour une portion, ou est inconnu", () => {
+    expect(disponibilite({ recette: [{ produitId: 'b', quantite: 0.6 }] }, stock)).toEqual({ etat: 'epuise', portions: 0 });
+    expect(disponibilite({ recette: [{ produitId: 'zz', quantite: 1 }] }, stock).etat).toBe('epuise');
+  });
+  it('tient le flottant (0,3 / 0,1 = 3 portions)', () => {
+    expect(portionsPossibles([{ produitId: 'a', quantite: 0.1 }], [{ id: 'a', quantite: 0.3 }])).toBe(3);
+  });
+  it('recette vide : toujours disponible', () => {
+    expect(disponibilite({ recette: [] }, stock).etat).toBe('ok');
+  });
+  it('consommation = recette × quantité', () => {
+    expect(consommationLigne([{ produitId: 'a', quantite: 0.18 }], 3)).toEqual([{ produitId: 'a', quantite: 0.54 }]);
+  });
+});
+
+describe('suggestion de vente', () => {
+  const l = (vague: 'boisson' | 'entree' | 'plat' | 'dessert', statut: 'brouillon' | 'annulee' = 'brouillon') => ({ vague, statut });
+  it('rien tant que le panier est vide', () => {
+    expect(suggestionVente([])).toBeNull();
+  });
+  it('sans boisson : suggère une boisson', () => {
+    expect(suggestionVente([l('plat')])?.vague).toBe('boisson');
+  });
+  it('plat sans dessert : suggère un dessert', () => {
+    expect(suggestionVente([l('plat'), l('boisson')])?.vague).toBe('dessert');
+  });
+  it('complet : pas de suggestion', () => {
+    expect(suggestionVente([l('plat'), l('boisson'), l('dessert')])).toBeNull();
+  });
+  it('ignore les lignes annulées', () => {
+    expect(suggestionVente([l('plat'), l('boisson', 'annulee')])?.vague).toBe('boisson');
+  });
+});
+
+describe('statut de commande dérivé', () => {
+  const s = (...statuts: Array<'brouillon' | 'envoyee' | 'en-preparation' | 'prete' | 'servie' | 'annulee'>) => statutCommande(statuts.map((statut) => ({ statut })));
+  it('vide sans ligne', () => expect(s()).toBe('vide'));
+  it('brouillon', () => expect(s('brouillon')).toBe('brouillon'));
+  it('en cours dès qu\'une ligne est envoyée ou en préparation', () => {
+    expect(s('envoyee', 'brouillon')).toBe('en-cours');
+    expect(s('en-preparation', 'servie')).toBe('en-cours');
+  });
+  it('prête : une ligne prête passe avant le reste', () => expect(s('prete', 'envoyee')).toBe('prete'));
+  it('servie quand tout est servi ou annulé', () => expect(s('servie', 'annulee')).toBe('servie'));
+  it('annulée quand tout est annulé', () => expect(s('annulee', 'annulee')).toBe('annulee'));
+  it('total : hors brouillon et annulées', () => {
+    expect(totalCommande([{ prix: 10, quantite: 2, statut: 'envoyee' }, { prix: 5, quantite: 1, statut: 'brouillon' }, { prix: 9, quantite: 1, statut: 'annulee' }])).toBe(20);
+  });
+  it('vague par défaut selon la catégorie', () => {
+    expect(vagueParDefaut('Entrées')).toBe('entree');
+    expect(vagueParDefaut('Boissons')).toBe('boisson');
+    expect(vagueParDefaut('Desserts')).toBe('dessert');
+    expect(vagueParDefaut('Plats')).toBe('plat');
   });
 });

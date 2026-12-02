@@ -1,13 +1,14 @@
 import { useEffect, useState, type ButtonHTMLAttributes } from 'react';
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { deconnecter, estConnecte } from './session';
-import { CalendarDays, ChartColumnBig, ClipboardCheck, House, LogOut, Package, Truck, type LucideIcon } from 'lucide-react';
+import { CalendarDays, ChartColumnBig, ClipboardCheck, ConciergeBell, House, LogOut, Package, Truck, type LucideIcon } from 'lucide-react';
 import { cn, Logo } from '@/design/ui';
 import { ETABLISSEMENT } from '@/data/seed';
 import { Notifications } from '@/pwa/Notifications';
 
 export const NAVIGATION: Array<{ to: string; label: string; court: string; icone: LucideIcon }> = [
   { to: '/', label: 'Accueil', court: 'Accueil', icone: House },
+  { to: '/service', label: 'Service', court: 'Service', icone: ConciergeBell },
   { to: '/stock', label: 'Stock', court: 'Stock', icone: Package },
   { to: '/reception', label: 'Réception', court: 'Réception', icone: Truck },
   { to: '/planning', label: 'Planning & pointage', court: 'Planning', icone: CalendarDays },
@@ -112,7 +113,7 @@ function BarreBas() {
 
 function BarreHaut({ enLigne }: { enLigne: boolean }) {
   const { pathname } = useLocation();
-  const page = NAVIGATION.find((n) => (n.to === '/' ? pathname === '/' : pathname.startsWith(n.to)))?.label ?? 'Evolux';
+  const page = ['/bar', '/cuisine'].includes(pathname) ? (pathname === '/bar' ? 'Bar' : 'Cuisine') : (NAVIGATION.find((n) => (n.to === '/' ? pathname === '/' : pathname.startsWith(n.to)))?.label ?? 'Evolux');
   return (
     <div className="sticky top-0 z-20 -mx-4 mb-5 flex h-[calc(env(safe-area-inset-top)+52px)] items-center justify-between gap-3 border-b border-line bg-surface/92 px-4 pt-[env(safe-area-inset-top)] backdrop-blur desk:hidden">
       <div className="min-w-0">

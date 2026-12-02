@@ -4,7 +4,7 @@
  * Aucun nom de client réel.
  */
 import { ajouterJours, jourDe, lundiDe } from './rules';
-import type { Creneau, Employe, Livraison, PointControle, Pointage, Produit, Releve, VenteJour } from './schemas';
+import type { Article, Creneau, Employe, Livraison, PointControle, Pointage, PosteProduction, Produit, Releve, TableSalle, VenteJour } from './schemas';
 
 export const ETABLISSEMENT = { nom: 'Le Comptoir', initiales: 'LC' };
 
@@ -162,4 +162,37 @@ export function genererVentes(maintenant: Date, nbJours = 400): VenteJour[] {
     });
   }
   return ventes;
+}
+
+// ─── Carte et plan de salle ───
+/** Poste de production hérité de la catégorie (surchargeable article par article). */
+export const POSTE_PAR_CATEGORIE: Record<string, PosteProduction> = { Entrées: 'cuisine', Plats: 'cuisine', Desserts: 'cuisine', Boissons: 'bar' };
+export const CATEGORIES = ['Entrées', 'Plats', 'Desserts', 'Boissons'];
+
+const CUISSON = { libelle: 'Cuisson', choix: ['Bleu', 'Saignant', 'À point', 'Bien cuit'] };
+
+function article(id: string, nom: string, categorie: string, prix: number, recette: Article['recette'], extra: Partial<Article> = {}): Article {
+  return { id, nom, categorie, prix, poste: POSTE_PAR_CATEGORIE[categorie] ?? 'cuisine', recette, ...extra };
+}
+
+export function genererCarte(): Article[] {
+  return [
+    article('a-mozza', 'Mozzarella di bufala', 'Entrées', 9.5, [{ produitId: 'p-mozza', quantite: 1 }, { produitId: 'p-huile', quantite: 0.02 }], { allergenes: ['lait'] }),
+    article('a-cocotte', 'Œufs cocotte à la crème', 'Entrées', 8.5, [{ produitId: 'p-oeufs', quantite: 2 }, { produitId: 'p-creme', quantite: 0.05 }], { allergenes: ['œufs', 'lait'] }),
+    article('a-tartare', 'Tartare de bœuf, frites', 'Plats', 19.5, [{ produitId: 'p-boeuf', quantite: 0.18 }, { produitId: 'p-oeufs', quantite: 1 }, { produitId: 'p-frites', quantite: 0.2 }], { allergenes: ['œufs'] }),
+    article('a-filet', 'Filet de bœuf, frites', 'Plats', 27, [{ produitId: 'p-boeuf', quantite: 0.2 }, { produitId: 'p-frites', quantite: 0.2 }, { produitId: 'p-beurre', quantite: 0.02 }], { options: CUISSON, allergenes: ['lait'] }),
+    article('a-saumon', 'Pavé de saumon, beurre blanc', 'Plats', 22, [{ produitId: 'p-saumon', quantite: 0.18 }, { produitId: 'p-beurre', quantite: 0.03 }, { produitId: 'p-creme', quantite: 0.03 }], { options: { libelle: 'Cuisson', choix: ['Mi-cuit', 'Bien cuit'] }, allergenes: ['poisson', 'lait'] }),
+    article('a-risotto', 'Risotto crémeux', 'Plats', 17, [{ produitId: 'p-riz', quantite: 0.08 }, { produitId: 'p-creme', quantite: 0.05 }, { produitId: 'p-beurre', quantite: 0.02 }], { allergenes: ['lait'] }),
+    article('a-omelette', 'Omelette au beurre', 'Plats', 12, [{ produitId: 'p-oeufs', quantite: 3 }, { produitId: 'p-beurre', quantite: 0.02 }], { allergenes: ['œufs', 'lait'] }),
+    article('a-glace', 'Coupe glace vanille', 'Desserts', 7, [{ produitId: 'p-glace', quantite: 0.15 }], { allergenes: ['lait'] }),
+    article('a-crepe', 'Crêpe au beurre', 'Desserts', 7.5, [{ produitId: 'p-farine', quantite: 0.06 }, { produitId: 'p-oeufs', quantite: 1 }, { produitId: 'p-beurre', quantite: 0.02 }], { allergenes: ['gluten', 'œufs', 'lait'] }),
+    article('a-eau', 'Eau pétillante 1 L', 'Boissons', 5, [{ produitId: 'p-eau', quantite: 1 }]),
+    article('a-verre', 'Verre de Côtes-du-Rhône', 'Boissons', 5.5, [{ produitId: 'p-vin', quantite: 0.2 }]),
+    article('a-bouteille', 'Bouteille de Côtes-du-Rhône', 'Boissons', 26, [{ produitId: 'p-vin', quantite: 1 }]),
+  ];
+}
+
+export function genererTables(): TableSalle[] {
+  const places = [2, 2, 4, 4, 4, 6, 2, 8];
+  return places.map((p, i) => ({ id: `t-${i + 1}`, nom: `Table ${i + 1}`, places: p }));
 }

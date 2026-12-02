@@ -1,5 +1,5 @@
 /** Règles métier pures : aucune dépendance au stockage, testées dans rules.test.ts. */
-import type { Creneau, Heure, Jour, PointControle, Pointage, Produit, Releve, VenteJour } from './schemas';
+import type { Article, Creneau, Heure, IngredientRecette, Jour, LigneCommande, PointControle, Pointage, Produit, Releve, StatutLigne, VenteJour, Vague } from './schemas';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -207,3 +207,77 @@ export function heureDe(iso: string): string {
 
 /** Prix unitaire : centimes visibles (0,32 €). */
 export const prix = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+
+// ─── Prise de commande ───
+
+/** Vague d'envoi proposée par défaut selon la catégorie de la carte. */
+export function vagueParDefaut(categorie: string): Vague {
+  const c = categorie.toLocaleLowerCase('fr');
+  if (c.startsWith('entr')) return 'entree';
+  if (c.startsWith('dess')) return 'dessert';
+  if (c.startsWith('bois')) return 'boisson';
+  return 'plat';
+}
+
+const arrondi3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Nombre de portions faisables avec le stock (Infinity si la recette est vide). */
+export function portionsPossibles(recette: IngredientRecette[], produits: Array<Pick<Produit, 'id' | 'quantite'>>): number {
+  let min = Infinity;
+  for (const ing of recette) {
+    if (ing.quantite <= 0) continue;
+    const p = produits.find((x) => x.id === ing.produitId);
+    const n = p ? Math.floor(arrondi3(p.quantite / ing.quantite) + 1e-9) : 0;
+    min = Math.min(min, n);
+  }
+  return min;
+}
+
+export type EtatDisponibilite = 'ok' | 'peu' | 'epuise';
+/** Au-delà de ce nombre de portions, on ne prévient pas le serveur. */
+export const SEUIL_PLUS_QUE = 3;
+
+export function disponibilite(
+  article: Pick<Article, 'recette'>,
+  produits: Array<Pick<Produit, 'id' | 'quantite'>>,
+): { etat: EtatDisponibilite; portions: number } {
+  const portions = portionsPossibles(article.recette, produits);
+  if (portions < 1) return { etat: 'epuise', portions: 0 };
+  if (portions <= SEUIL_PLUS_QUE) return { etat: 'peu', portions };
+  return { etat: 'ok', portions };
+}
+
+/** Ce qu'une ligne consomme en stock : recette × quantité. */
+export function consommationLigne(recette: IngredientRecette[], quantite: number): IngredientRecette[] {
+  return recette.map((i) => ({ produitId: i.produitId, quantite: arrondi3(i.quantite * quantite) }));
+}
+
+/** Suggestion discrète pour le panier : une phrase ou rien. */
+export function suggestionVente(lignes: Array<Pick<LigneCommande, 'vague' | 'statut'>>): { vague: Vague; texte: string } | null {
+  const actives = lignes.filter((l) => l.statut !== 'annulee');
+  if (actives.length === 0) return null;
+  if (!actives.some((l) => l.vague === 'boisson')) return { vague: 'boisson', texte: 'Aucune boisson pour l\'instant : proposer de quoi boire ?' };
+  if (actives.some((l) => l.vague === 'plat') && !actives.some((l) => l.vague === 'dessert')) {
+    return { vague: 'dessert', texte: 'Pas encore de dessert : le proposer en fin de repas ?' };
+  }
+  return null;
+}
+
+export type StatutCommande = 'vide' | 'brouillon' | 'en-cours' | 'prete' | 'servie' | 'annulee';
+
+/** Statut de commande dérivé de ses lignes (une ligne prête passe avant le reste). */
+export function statutCommande(lignes: Array<Pick<LigneCommande, 'statut'>>): StatutCommande {
+  if (lignes.length === 0) return 'vide';
+  const s = (x: StatutLigne) => lignes.some((l) => l.statut === x);
+  if (lignes.every((l) => l.statut === 'annulee')) return 'annulee';
+  if (s('prete')) return 'prete';
+  if (s('envoyee') || s('en-preparation')) return 'en-cours';
+  if (s('brouillon')) return 'brouillon';
+  return 'servie';
+}
+
+/** Total TTC des lignes réellement dues (hors brouillon et annulées). */
+export function totalCommande(lignes: Array<Pick<LigneCommande, 'prix' | 'quantite' | 'statut'>>): number {
+  const t = lignes.filter((l) => l.statut !== 'annulee' && l.statut !== 'brouillon').reduce((s, l) => s + l.prix * l.quantite, 0);
+  return Math.round(t * 100) / 100;
+}
