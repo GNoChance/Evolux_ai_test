@@ -9,9 +9,9 @@ import { useData } from '@/data/useData';
 import { Feuille } from '@/design/Feuille';
 import { Bouton } from '@/design/ui';
 import { useRetours } from '@/pwa/Ticket';
-import { champ, ChampPersonnes, ChampsCoordonnees, GrilleCreneaux, type Coordonnees } from './champs';
+import { champ, ChampPersonnes, ChampsCoordonnees, COORDONNEES_VIDES, GrilleCreneaux, type Coordonnees } from './champs';
 
-const VIDE: Coordonnees = { nom: '', telephone: '', note: '' };
+const VIDE: Coordonnees = COORDONNEES_VIDES;
 
 export function AjoutReservation({ ouverte, onFermer, jourInitial }: { ouverte: boolean; onFermer: () => void; jourInitial: Jour }) {
   const id = useId();
@@ -93,7 +93,7 @@ export function AjoutReservation({ ouverte, onFermer, jourInitial }: { ouverte: 
             </p>
           )}
         </div>
-        <ChampsCoordonnees valeurs={coord} onChange={setCoord} notePlaceholder="Allergie, chaise haute, anniversaire…" />
+        <ChampsCoordonnees valeurs={coord} onChange={setCoord} notePlaceholder="Allergie, chaise haute, anniversaire…" consentementLabel="Le client accepte de recevoir nos nouvelles par e-mail." />
       </div>
     </Feuille>
   );

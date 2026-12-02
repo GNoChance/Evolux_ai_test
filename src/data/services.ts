@@ -3,7 +3,7 @@
  * on écrit une autre implémentation de `Services` sans toucher aux composants.
  */
 import { ouvrirDB, type DB } from './db';
-import { creneauxDisponibles, normaliserTelephone, serviceDe, verifierDemande } from './reservations';
+import { creneauxDisponibles, normaliserEmail, normaliserTelephone, serviceDe, verifierDemande } from './reservations';
 import type {
   CreneauDispo,
   Creneau,
@@ -367,6 +367,7 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
           throw new Error(erreur);
         }
         const note = dem.note?.trim();
+        const email = dem.email?.trim() ? normaliserEmail(dem.email) : undefined;
         const r: Reservation = {
           id: `r-${crypto.randomUUID()}`,
           jour: dem.jour,
@@ -375,6 +376,8 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
           personnes: dem.personnes,
           nom: dem.nom.trim(),
           telephone: normaliserTelephone(dem.telephone),
+          ...(email ? { email } : {}),
+          ...(email && dem.consentement ? { consentementLe: maintenant.toISOString() } : {}),
           ...(note ? { note } : {}),
           statut: 'confirmee',
           origine: dem.origine,

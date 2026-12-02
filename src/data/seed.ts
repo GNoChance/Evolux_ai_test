@@ -185,14 +185,19 @@ export function genererReservations(maintenant: Date): Reservation[] {
         const passee = dateDe(jour, heure).getTime() < maintenant.getTime();
         const note = bruit(`no${graine}`) < 0.2 ? NOTES[Math.floor(bruit(`nt${graine}`) * NOTES.length)] : undefined;
         k++;
+        const nom = NOMS_CLIENTS[k % NOMS_CLIENTS.length]!;
+        // Environ une sur deux laisse un e-mail (inventé, domaine réservé example.com), et la plupart acceptent les nouvelles.
+        const email = bruit(`e${graine}`) < 0.5 ? `${nom.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()}@example.com` : undefined;
         reservations.push({
           id: `r-demo-${jour}-${service}-${x}`,
           jour,
           heure,
           service,
           personnes: 2 + Math.floor(bruit(`p${graine}`) * 3), // 2 à 4
-          nom: NOMS_CLIENTS[k % NOMS_CLIENTS.length]!,
+          nom,
           telephone: `06000000${String(k % 100).padStart(2, '0')}`,
+          ...(email ? { email } : {}),
+          ...(email && bruit(`c${graine}`) < 0.6 ? { consentementLe: new Date(maintenant.getTime() - (i + 2) * 86_400_000).toISOString() } : {}),
           ...(note ? { note } : {}),
           statut: passee ? 'venue' : 'confirmee',
           origine: bruit(`o${graine}`) < 0.6 ? 'en-ligne' : 'telephone',

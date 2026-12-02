@@ -1,7 +1,7 @@
 /** Onglet Réservations (équipe) : réservations d'un jour par service, jauge de couverts, statuts. */
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { BookX, Check, Ellipsis, Globe, Phone, Plus, RotateCcw, UserX } from 'lucide-react';
+import { BookX, Check, Ellipsis, Globe, Mail, Phone, Plus, RotateCcw, UserX } from 'lucide-react';
 import { actionsCarte, couvertsReserves, REGLES, SERVICES, type ActionCarte } from '@/data/reservations';
 import { ajouterJours, jourDe, jourLong, lundiDe } from '@/data/rules';
 import type { Jour, Reservation, Service, StatutReservation } from '@/data/schemas';
@@ -200,7 +200,13 @@ function CarteReservation({ r, maintenant }: { r: Reservation; maintenant: Date 
             <span className="sr-only">{r.origine === 'en-ligne' ? 'Réservée en ligne' : 'Réservée par téléphone'}</span>
             <span className="tabular">{telAffiche(r.telephone)}</span>
           </p>
-          {r.note && <p className="mt-1 text-sm text-craie">« {r.note} »</p>}
+          {r.email && (
+            <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
+              <Mail className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{r.email}</span>
+            </p>
+          )}
+          {r.note &&<p className="mt-1 text-sm text-craie">« {r.note} »</p>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {nouvelle && <Badge ton="marque">Nouvelle</Badge>}
@@ -218,6 +224,13 @@ function CarteReservation({ r, maintenant }: { r: Reservation; maintenant: Date 
 
       <Feuille ouverte={menu} onFermer={() => setMenu(false)} surtitre={`${r.heure} · ${r.personnes} pers.`} titre={r.nom}>
         <div className="flex flex-col gap-2">
+          {r.email && (
+            <p className="mb-1 text-sm text-muted">
+              {r.consentementLe
+                ? `Accepte de recevoir nos nouvelles par e-mail (depuis le ${new Date(r.consentementLe).toLocaleDateString('fr-FR')}).`
+                : 'N’a pas accepté de recevoir nos nouvelles par e-mail.'}
+            </p>
+          )}
           {r.telephone && (
             <a href={`tel:${r.telephone}`} className={classesBouton({ variante: 'secondaire', taille: 'l', plein: true })}>
               <Phone className="size-5" aria-hidden />

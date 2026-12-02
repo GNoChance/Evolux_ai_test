@@ -14,7 +14,7 @@ import { services } from '@/data/services';
 import { paletteAccent } from '@/data/theme';
 import { useData, useMaintenant } from '@/data/useData';
 import { Bouton, Logo } from '@/design/ui';
-import { BandeJours, ChampPersonnes, ChampsCoordonnees, GrilleCreneaux, jourCourt, type Coordonnees } from '@/features/reservations/champs';
+import { BandeJours, ChampPersonnes, ChampsCoordonnees, COORDONNEES_VIDES, GrilleCreneaux, jourCourt, type Coordonnees } from '@/features/reservations/champs';
 
 const dansUneIframe = typeof window !== 'undefined' && window.parent !== window;
 const fermer = () => window.parent.postMessage({ type: 'evolux:fermer' }, '*');
@@ -40,7 +40,7 @@ export function ReserverPage() {
   const [personnes, setPersonnes] = useState(2);
   const [jour, setJour] = useState<Jour>(auj);
   const [heure, setHeure] = useState<Heure | null>(null);
-  const [coord, setCoord] = useState<Coordonnees>({ nom: '', telephone: '', note: '' });
+  const [coord, setCoord] = useState<Coordonnees>(COORDONNEES_VIDES);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState('');
   const [faite, setFaite] = useState<Reservation | null>(null);
@@ -78,7 +78,7 @@ export function ReserverPage() {
     setEnvoi(true);
     setErreur('');
     try {
-      const r = await services.reservations.reserver({ jour, heure, personnes, nom: coord.nom, telephone: coord.telephone, note: coord.note, origine: 'en-ligne' });
+      const r = await services.reservations.reserver({ jour, heure, personnes, nom: coord.nom, telephone: coord.telephone, email: coord.email, consentement: coord.consentement, note: coord.note, origine: 'en-ligne' });
       setFaite(r);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'La réservation a échoué, réessayez.';
@@ -141,7 +141,12 @@ export function ReserverPage() {
                 <div aria-hidden className="h-32 animate-pulse rounded-field bg-craie/5" />
               )}
             </div>
-            <ChampsCoordonnees valeurs={coord} onChange={setCoord} notePlaceholder="Allergie, poussette, anniversaire…" />
+            <ChampsCoordonnees
+              valeurs={coord}
+              onChange={setCoord}
+              notePlaceholder="Allergie, poussette, anniversaire…"
+              consentementLabel="J'accepte de recevoir les nouvelles du restaurant par e-mail. Désinscription possible à tout moment."
+            />
 
             <div className="mt-auto space-y-2 pt-1">
               <p role="alert" className="min-h-5 text-sm font-medium text-brique">{erreur}</p>

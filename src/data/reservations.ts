@@ -21,6 +21,7 @@ export const SERVICES: Service[] = ['midi', 'soir'];
 export const ERREURS = {
   nom: 'Le nom est obligatoire.',
   telephone: 'Le numéro de téléphone doit contenir au moins 10 chiffres.',
+  email: "L'adresse e-mail n'est pas valide.",
   personnesEnLigne: 'Pour plus de 8 personnes, appelez le restaurant.',
   personnes: 'Le nombre de personnes est invalide.',
   fenetre: "Les réservations en ligne sont ouvertes jusqu'à 30 jours à l'avance.",
@@ -98,9 +99,14 @@ export function normaliserTelephone(t: string): string {
 }
 
 /** Message d'erreur affichable tel quel, ou `null` si la demande est acceptable. */
+export const normaliserEmail = (e: string) => e.trim().toLowerCase();
+/** Volontairement simple : un @, un point dans le domaine, pas d'espace. L'envoi réel dira le reste. */
+export const emailValide = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normaliserEmail(e));
+
 export function verifierDemande(d: DemandeReservation, reservations: Reservation[], maintenant: Date): string | null {
   if (!d.nom.trim()) return ERREURS.nom;
   if (normaliserTelephone(d.telephone).replace('+', '').length < 10) return ERREURS.telephone;
+  if (d.email?.trim() && !emailValide(d.email)) return ERREURS.email;
   if (!personnesValides(d.personnes, d.origine)) {
     return d.origine === 'en-ligne' && Number.isInteger(d.personnes) && d.personnes > REGLES.personnesMaxEnLigne ? ERREURS.personnesEnLigne : ERREURS.personnes;
   }

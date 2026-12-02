@@ -108,11 +108,27 @@ export function GrilleCreneaux({ creneaux, valeur, onChange, vide }: { creneaux:
 export interface Coordonnees {
   nom: string;
   telephone: string;
+  email: string;
+  consentement: boolean;
   note: string;
 }
 
-export function ChampsCoordonnees({ valeurs, onChange, notePlaceholder }: { valeurs: Coordonnees; onChange: (v: Coordonnees) => void; notePlaceholder: string }) {
+export const COORDONNEES_VIDES: Coordonnees = { nom: '', telephone: '', email: '', consentement: false, note: '' };
+
+export function ChampsCoordonnees({
+  valeurs,
+  onChange,
+  notePlaceholder,
+  consentementLabel,
+}: {
+  valeurs: Coordonnees;
+  onChange: (v: Coordonnees) => void;
+  notePlaceholder: string;
+  /** Phrase de la case « nouvelles par e-mail » (vouvoiement côté client, côté équipe : « Le client accepte… »). */
+  consentementLabel: ReactNode;
+}) {
   const id = useId();
+  const sansEmail = !valeurs.email.trim();
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
@@ -124,6 +140,30 @@ export function ChampsCoordonnees({ valeurs, onChange, notePlaceholder }: { vale
           <label htmlFor={`${id}-tel`} className={etiquette}>Téléphone</label>
           <input id={`${id}-tel`} type="tel" inputMode="tel" autoComplete="tel" value={valeurs.telephone} onChange={(e) => onChange({ ...valeurs, telephone: e.target.value })} className={champ} />
         </div>
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor={`${id}-email`} className={etiquette}>E-mail <span className="font-normal">(facultatif)</span></label>
+        <input
+          id={`${id}-email`}
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          maxLength={120}
+          value={valeurs.email}
+          // Sans e-mail, la case n'a pas de sens : on la décoche pour ne jamais garder un accord orphelin.
+          onChange={(e) => onChange({ ...valeurs, email: e.target.value, consentement: e.target.value.trim() ? valeurs.consentement : false })}
+          className={champ}
+        />
+        <label className={cn('flex min-h-11 items-start gap-3 pt-1 text-sm', sansEmail ? 'cursor-not-allowed text-muted/60' : 'cursor-pointer text-muted')}>
+          <input
+            type="checkbox"
+            checked={valeurs.consentement}
+            disabled={sansEmail}
+            onChange={(e) => onChange({ ...valeurs, consentement: e.target.checked })}
+            className="mt-0.5 size-5 shrink-0 accent-prune"
+          />
+          <span>{consentementLabel}</span>
+        </label>
       </div>
       <div className="space-y-1.5">
         <label htmlFor={`${id}-note`} className={etiquette}>Note <span className="font-normal">(facultatif)</span></label>

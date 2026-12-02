@@ -173,6 +173,9 @@ export interface Reservation {
   personnes: number;
   nom: string;
   telephone: string; // normalisé : chiffres, « + » initial éventuel
+  email?: string; // normalisé : minuscules, sans espaces
+  /** ISO : date à laquelle le client a accepté de recevoir les nouvelles du restaurant (preuve du consentement). */
+  consentementLe?: string;
   note?: string;
   statut: StatutReservation;
   origine: Origine;
@@ -186,6 +189,9 @@ export interface DemandeReservation {
   personnes: number;
   nom: string;
   telephone: string;
+  email?: string;
+  /** Accepte de recevoir les nouvelles par e-mail ; ignoré sans e-mail. */
+  consentement?: boolean;
   note?: string;
   origine: Origine;
 }
