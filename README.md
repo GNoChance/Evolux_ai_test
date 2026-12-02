@@ -29,3 +29,11 @@ npm run icons      # regenerate the PWA icons from the monogram
 v1 is **local** (IndexedDB), with demo data loaded on first launch. Screens only talk to the `Services` interface (`src/data/services.ts`): to connect Supabase, write a second implementation of that interface.
 
 DA source: PDF « Evolux-AI Direction Artistique 2026 » and Figma « Evolux PWA — DA Prune ».
+
+## Livrables mission
+
+Documents de la mission Evolux.AI « Prise de commande et stocks » (dossier `docs/`) :
+
+- [`docs/parcours-commande.md`](docs/parcours-commande.md) : parcours de prise de commande, écran par écran, statuts et liaison avec les stocks.
+- [`docs/stocks.md`](docs/stocks.md) : journal des mouvements, comptage et pertes, alertes, coût matière, commande suggérée.
+- [`docs/schema-salle-bar-cuisine-stocks.md`](docs/schema-salle-bar-cuisine-stocks.md) : schéma global (flowchart et diagramme de séquence).

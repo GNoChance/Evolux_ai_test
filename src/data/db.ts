@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Article, Commande, Creneau, Employe, Livraison, PointControle, Pointage, Produit, Releve, TableSalle, VenteJour } from './schemas';
+import type { Article, Commande, Creneau, Employe, Livraison, MouvementStock, PointControle, Pointage, Produit, Releve, TableSalle, VenteJour } from './schemas';
+import { FOURNISSEUR_A_DEFINIR } from './schemas';
 import { genererCarte, genererDemo, genererTables, genererVentes } from './seed';
 
 interface EvoluxDB extends DBSchema {
@@ -14,6 +15,7 @@ interface EvoluxDB extends DBSchema {
   articles: { key: string; value: Article };
   tables: { key: string; value: TableSalle };
   commandes: { key: string; value: Commande };
+  mouvements: { key: string; value: MouvementStock; indexes: { produitId: string; date: string } };
   meta: { key: string; value: { cle: string; valeur: string } };
 }
 
@@ -23,13 +25,18 @@ export type DB = IDBPDatabase<EvoluxDB>;
 let dbPromise: Promise<DB> | null = null;
 
 export function ouvrirDB(nom = 'evolux'): Promise<DB> {
-  dbPromise ??= openDB<EvoluxDB>(nom, 2, {
+  dbPromise ??= openDB<EvoluxDB>(nom, 3, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) creerStoresV1(db);
       if (oldVersion < 2) {
         db.createObjectStore('articles', { keyPath: 'id' });
         db.createObjectStore('tables', { keyPath: 'id' });
         db.createObjectStore('commandes', { keyPath: 'id' });
+      }
+      if (oldVersion < 3) {
+        const m = db.createObjectStore('mouvements', { keyPath: 'id' });
+        m.createIndex('produitId', 'produitId');
+        m.createIndex('date', 'date');
       }
     },
   }).then(async (db) => {
@@ -57,6 +64,7 @@ async function amorcer(db: DB) {
   if (!deja) await premierAmorcage(db);
   await completerVentes(db);
   await completerCommande(db);
+  await completerStock(db);
 }
 
 async function premierAmorcage(db: DB) {
@@ -105,5 +113,33 @@ async function completerCommande(db: DB) {
   for (const a of genererCarte()) if (!(await tx.objectStore('articles').get(a.id))) await tx.objectStore('articles').put(a);
   for (const t of genererTables()) if (!(await tx.objectStore('tables').get(t.id))) await tx.objectStore('tables').put(t);
   await tx.objectStore('meta').put({ cle: 'commande-v1', valeur: new Date().toISOString() });
+  await tx.done;
+}
+
+/**
+ * Bases créées avant le journal : un mouvement `initial` par produit (le stock du jour devient la
+ * référence) et un fournisseur déduit de la dernière livraison qui contenait le produit.
+ */
+async function completerStock(db: DB) {
+  if (await db.get('meta', 'stock-v1')) return;
+  const tx = db.transaction(['produits', 'livraisons', 'mouvements', 'meta'], 'readwrite');
+  const livraisons = (await tx.objectStore('livraisons').getAll()).sort((a, b) => b.jour.localeCompare(a.jour));
+  const maintenant = new Date().toISOString();
+  for (const p of await tx.objectStore('produits').getAll()) {
+    const fournisseur = p.fournisseur ?? livraisons.find((l) => l.lignes.some((x) => x.produitId === p.id))?.fournisseur ?? FOURNISSEUR_A_DEFINIR;
+    if (fournisseur !== p.fournisseur) await tx.objectStore('produits').put({ ...p, fournisseur });
+    await tx.objectStore('mouvements').put({
+      id: `mv-initial-${p.id}`,
+      produitId: p.id,
+      type: 'initial',
+      quantite: p.quantite,
+      avant: 0,
+      apres: p.quantite,
+      date: maintenant,
+      motif: 'Stock initial',
+      coutUnitaire: p.prixAchat,
+    });
+  }
+  await tx.objectStore('meta').put({ cle: 'stock-v1', valeur: maintenant });
   await tx.done;
 }

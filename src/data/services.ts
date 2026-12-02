@@ -4,12 +4,31 @@
  */
 import { ouvrirDB, type DB } from './db';
 import { dateDe, jourDe, lundiDe, ajouterJours, vagueParDefaut } from './rules';
-import type { Article, Commande, Creneau, Employe, Id, IngredientRecette, Jour, LigneCommande, Livraison, PointControle, Pointage, PosteProduction, Produit, Releve, SaisieCA, TableSalle, Vague, VenteJour } from './schemas';
+import type { Article, Commande, Creneau, Employe, Id, IngredientRecette, Jour, LigneCommande, Livraison, MotifPerte, MouvementStock, PointControle, Pointage, PosteProduction, Produit, Releve, SaisieCA, TableSalle, Vague, VenteJour } from './schemas';
 import { OBJECTIFS_SEMAINE } from './seed';
+import { appliquerMouvement, arrondi3, type TxJournal } from './journal';
+import { MOTIFS_PERTE } from './schemas';
 
 export interface StockService {
   lister(): Promise<Produit[]>;
-  ajuster(id: Id, quantite: number): Promise<void>;
+  /** Fixe la quantité (écrase) : écrit un mouvement `ajustement`. */
+  ajuster(id: Id, quantite: number, maintenant?: Date): Promise<void>;
+  /** Comptage physique : ajuste au réel, date le comptage, renvoie l'écart avec le stock théorique. */
+  compter(produitId: Id, quantiteComptee: number, maintenant?: Date): Promise<ResultatComptage>;
+  /** Perte déclarée (casse, DLC, repas du personnel…) : mouvement `perte` négatif. */
+  declarerPerte(produitId: Id, quantite: number, motif: MotifPerte, maintenant?: Date): Promise<MouvementStock>;
+  /** Derniers mouvements d'un produit, du plus récent au plus ancien. */
+  mouvements(produitId: Id, limite?: number): Promise<MouvementStock[]>;
+  /** Tous les mouvements dont le jour est dans [debut, fin], du plus récent au plus ancien. */
+  mouvementsPeriode(debut: Jour, fin: Jour): Promise<MouvementStock[]>;
+}
+export interface ResultatComptage {
+  theorique: number;
+  compte: number;
+  /** compte − théorique (négatif = manque). */
+  ecart: number;
+  /** Écart valorisé au prix d'achat, € HT. */
+  ecartEuros: number;
 }
 export interface EquipeService {
   employes(): Promise<Employe[]>;
@@ -112,12 +131,51 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         const all = await (await db()).getAll('produits');
         return all.sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
       },
-      async ajuster(id, quantite) {
+      async ajuster(id, quantite, maintenant = new Date()) {
+        if (!Number.isFinite(quantite)) throw new Error('Quantité invalide.');
         const d = await db();
-        const p = await d.get('produits', id);
+        const tx = d.transaction(['produits', 'mouvements'], 'readwrite');
+        const p = await tx.objectStore('produits').get(id);
         if (!p) throw new Error('Produit introuvable');
-        await d.put('produits', { ...p, quantite: Math.max(0, Math.round(quantite * 100) / 100) });
+        const cible = Math.max(0, Math.round(quantite * 100) / 100);
+        await appliquerMouvement(tx as unknown as TxJournal, { produitId: id, type: 'ajustement', delta: cible - p.quantite, date: maintenant, motif: 'Ajustement manuel' });
+        await tx.done;
         signaler();
+      },
+      async compter(produitId, quantiteComptee, maintenant = new Date()) {
+        if (!Number.isFinite(quantiteComptee) || quantiteComptee < 0) throw new Error('Entre une quantité positive ou nulle.');
+        const d = await db();
+        const tx = d.transaction(['produits', 'mouvements'], 'readwrite');
+        const p = await tx.objectStore('produits').get(produitId);
+        if (!p) throw new Error('Produit introuvable');
+        const compte = Math.round(quantiteComptee * 100) / 100;
+        const m = await appliquerMouvement(tx as unknown as TxJournal, { produitId, type: 'ajustement', delta: compte - p.quantite, date: maintenant, motif: 'Comptage', majProduit: { compteLe: maintenant.toISOString() } });
+        await tx.done;
+        signaler();
+        return { theorique: m.avant, compte: m.apres, ecart: m.quantite, ecartEuros: Math.round(m.quantite * p.prixAchat * 100) / 100 };
+      },
+      async declarerPerte(produitId, quantite, motif, maintenant = new Date()) {
+        if (!Number.isFinite(quantite) || quantite <= 0) throw new Error('Entre une quantité supérieure à 0.');
+        if (!(motif in MOTIFS_PERTE)) throw new Error('Motif de perte inconnu.');
+        const d = await db();
+        const tx = d.transaction(['produits', 'mouvements'], 'readwrite');
+        const m = await appliquerMouvement(tx as unknown as TxJournal, { produitId, type: 'perte', delta: -quantite, date: maintenant, motif: MOTIFS_PERTE[motif], categoriePerte: motif, perdu: arrondi3(quantite) });
+        await tx.done;
+        signaler();
+        return m;
+      },
+      async mouvements(produitId, limite = 20) {
+        const m = await (await db()).getAllFromIndex('mouvements', 'produitId', produitId);
+        return m.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, limite);
+      },
+      async mouvementsPeriode(debut, fin) {
+        const m = await (await db()).getAll('mouvements');
+        return m
+          .filter((x) => {
+            const j = jourDe(new Date(x.date));
+            return j >= debut && j <= fin;
+          })
+          .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
       },
     },
     equipe: {
@@ -165,14 +223,14 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
       },
       async valider(id, lignes, recuPar, maintenant = new Date()) {
         const d = await db();
-        const tx = d.transaction(['livraisons', 'produits'], 'readwrite');
+        const tx = d.transaction(['livraisons', 'produits', 'mouvements'], 'readwrite');
         const l = await tx.objectStore('livraisons').get(id);
         if (!l) throw new Error('Livraison introuvable');
         if (l.statut === 'controlee') throw new Error('Livraison déjà contrôlée');
         for (const ligne of lignes) {
           if (!ligne.conforme || !ligne.recu) continue;
-          const p = await tx.objectStore('produits').get(ligne.produitId);
-          if (p) await tx.objectStore('produits').put({ ...p, quantite: Math.round((p.quantite + ligne.recu) * 100) / 100 });
+          if (!(await tx.objectStore('produits').get(ligne.produitId))) continue;
+          await appliquerMouvement(tx as unknown as TxJournal, { produitId: ligne.produitId, type: 'livraison', delta: ligne.recu, date: maintenant, motif: `Livraison ${l.fournisseur}`, refId: l.id });
         }
         await tx.objectStore('livraisons').put({ ...l, lignes, recuPar, statut: 'controlee', controleeA: maintenant.toISOString() });
         await tx.done;
@@ -238,7 +296,6 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
   };
 }
 
-const arrondi3 = (n: number) => Math.round(n * 1000) / 1000;
 const nouvelId = (prefixe: string) => `${prefixe}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 const ACTIVES = ['brouillon', 'envoyee', 'en-preparation', 'prete'];
 const SUITE_AUTORISEE = { 'en-preparation': ['envoyee'], prete: ['envoyee', 'en-preparation'], servie: ['prete'] } as const;
@@ -346,7 +403,7 @@ function commandeLocale(db: () => Promise<DB>): CommandeService {
     async envoyer(commandeId, vague, maintenant = new Date()) {
       const d = await db();
       // Une seule transaction : lignes et stock avancent ensemble, ou pas du tout.
-      const tx = d.transaction(['commandes', 'produits', 'articles'], 'readwrite');
+      const tx = d.transaction(['commandes', 'produits', 'articles', 'mouvements'], 'readwrite');
       const c = await tx.objectStore('commandes').get(commandeId);
       if (!c) throw new Error('Commande introuvable');
       if (c.clotureeA) throw new Error('Commande déjà clôturée');
@@ -356,22 +413,19 @@ function commandeLocale(db: () => Promise<DB>): CommandeService {
         await tx.done;
         return 0;
       }
-      const stock = new Map<Id, Produit>();
       for (const l of aEnvoyer) {
         const art = await tx.objectStore('articles').get(l.articleId);
         const consommation: IngredientRecette[] = [];
         for (const ing of art?.recette ?? []) {
-          const p = stock.get(ing.produitId) ?? (await tx.objectStore('produits').get(ing.produitId));
-          if (!p) continue;
-          const retire = Math.min(p.quantite, arrondi3(ing.quantite * l.quantite)); // jamais sous 0
-          stock.set(p.id, { ...p, quantite: arrondi3(p.quantite - retire) });
-          consommation.push({ produitId: p.id, quantite: retire });
+          if (!(await tx.objectStore('produits').get(ing.produitId))) continue;
+          // appliquerMouvement ramène le retrait à ce que le stock permet (jamais sous 0).
+          const m = await appliquerMouvement(tx as unknown as TxJournal, { produitId: ing.produitId, type: 'vente', delta: -arrondi3(ing.quantite * l.quantite), date: maintenant, motif: `Vente : ${l.quantite} ${l.nom}`, refId: l.id });
+          consommation.push({ produitId: ing.produitId, quantite: Math.abs(m.quantite) });
         }
         l.statut = 'envoyee';
         l.envoyeeA = maintenant.toISOString();
         l.consommation = consommation;
       }
-      for (const p of stock.values()) await tx.objectStore('produits').put(p);
       trace(c, 'Salle', `Envoi de ${aEnvoyer.length} ligne${aEnvoyer.length > 1 ? 's' : ''} (${aEnvoyer.map((l) => `${l.quantite} ${l.nom}`).join(', ')})`, maintenant);
       await tx.objectStore('commandes').put(c);
       await tx.done;
@@ -394,7 +448,7 @@ function commandeLocale(db: () => Promise<DB>): CommandeService {
     },
     async annuler(commandeId, ligneId, motif, maintenant = new Date()) {
       const d = await db();
-      const tx = d.transaction(['commandes', 'produits'], 'readwrite');
+      const tx = d.transaction(['commandes', 'produits', 'mouvements'], 'readwrite');
       const c = await tx.objectStore('commandes').get(commandeId);
       if (!c) throw new Error('Commande introuvable');
       const l = ligneDe(c, ligneId);
@@ -404,11 +458,15 @@ function commandeLocale(db: () => Promise<DB>): CommandeService {
         const raison = motif.trim();
         if (!raison) throw new Error("Le motif d'annulation est obligatoire.");
         l.perte = l.statut !== 'envoyee';
-        if (!l.perte) {
-          // Pas encore préparée : on remet exactement ce qui avait été retiré.
-          for (const ing of l.consommation ?? []) {
-            const p = await tx.objectStore('produits').get(ing.produitId);
-            if (p) await tx.objectStore('produits').put({ ...p, quantite: arrondi3(p.quantite + ing.quantite) });
+        for (const ing of l.consommation ?? []) {
+          if (ing.quantite <= 0) continue;
+          if (!l.perte) {
+            // Pas encore préparée : on remet exactement ce qui avait été retiré.
+            await appliquerMouvement(tx as unknown as TxJournal, { produitId: ing.produitId, type: 'annulation', delta: ing.quantite, date: maintenant, motif: `Annulation : ${raison}`, refId: l.id });
+          } else {
+            // Déjà préparée : le stock a été retiré à l'envoi, on ne le retire pas une seconde fois.
+            // On trace la perte par un mouvement de quantité 0 qui porte la quantité perdue.
+            await appliquerMouvement(tx as unknown as TxJournal, { produitId: ing.produitId, type: 'perte', delta: 0, date: maintenant, motif: `Annulation après préparation : ${raison}`, refId: l.id, categoriePerte: 'annulation', perdu: ing.quantite });
           }
         }
         l.statut = 'annulee';

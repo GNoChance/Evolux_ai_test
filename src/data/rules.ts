@@ -1,5 +1,6 @@
 /** Règles métier pures : aucune dépendance au stockage, testées dans rules.test.ts. */
-import type { Article, Creneau, Heure, IngredientRecette, Jour, LigneCommande, PointControle, Pointage, Produit, Releve, StatutLigne, VenteJour, Vague } from './schemas';
+import { FOURNISSEUR_A_DEFINIR } from './schemas';
+import type { Article, CategoriePerte, Creneau, Heure, IngredientRecette, Jour, LigneCommande, MouvementStock, PointControle, Pointage, Produit, Releve, StatutLigne, Unite, VenteJour, Vague } from './schemas';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -280,4 +281,178 @@ export function statutCommande(lignes: Array<Pick<LigneCommande, 'statut'>>): St
 export function totalCommande(lignes: Array<Pick<LigneCommande, 'prix' | 'quantite' | 'statut'>>): number {
   const t = lignes.filter((l) => l.statut !== 'annulee' && l.statut !== 'brouillon').reduce((s, l) => s + l.prix * l.quantite, 0);
   return Math.round(t * 100) / 100;
+}
+
+// ─── Alertes de stock (calculées à la volée, aucune table dédiée) ───
+/** Un produit dont la DLC tombe dans ce nombre de jours (ou moins) est à écouler en priorité. */
+export const JOURS_DLC_ALERTE = 2;
+/** Au-delà de ce nombre de jours sans comptage, on le signale. */
+export const JOURS_COMPTAGE_ANCIEN = 7;
+
+/** Produits sous le seuil (ruptures d'abord, puis par taux de remplissage croissant). */
+export function produitsSousSeuil(produits: Produit[]): Produit[] {
+  return produits
+    .filter((p) => niveauStock(p) !== 'ok')
+    .sort((a, b) => remplissage(a) - remplissage(b) || a.nom.localeCompare(b.nom, 'fr'));
+}
+
+export interface AEcouler {
+  produit: Produit;
+  /** Négatif si la DLC est dépassée. */
+  jours: number;
+}
+
+/** Produits en stock dont la DLC est proche (≤ 2 jours) ou dépassée, triés par DLC croissante. */
+export function produitsAEcouler(produits: Produit[], aujourdhui: Jour): AEcouler[] {
+  const liste: AEcouler[] = [];
+  for (const produit of produits) {
+    const jours = joursAvantDlc(produit, aujourdhui);
+    if (jours !== null && jours <= JOURS_DLC_ALERTE && produit.quantite > 0) liste.push({ produit, jours });
+  }
+  return liste.sort((a, b) => a.jours - b.jours || a.produit.nom.localeCompare(b.produit.nom, 'fr'));
+}
+
+export interface FraicheurComptage {
+  /** Jours calendaires depuis le dernier comptage, `null` si jamais compté. */
+  jours: number | null;
+  libelle: string;
+  /** Jamais compté, ou compté il y a plus de JOURS_COMPTAGE_ANCIEN jours. */
+  ancien: boolean;
+}
+
+export function fraicheurComptage(p: Pick<Produit, 'compteLe'>, maintenant: Date): FraicheurComptage {
+  if (!p.compteLe) return { jours: null, libelle: 'Jamais compté', ancien: true };
+  const jours = Math.max(0, Math.round((dateDe(jourDe(maintenant)).getTime() - dateDe(jourDe(new Date(p.compteLe))).getTime()) / 86_400_000));
+  const libelle = jours === 0 ? "Compté aujourd'hui" : `Compté il y a ${jours} j`;
+  return { jours, libelle, ancien: jours > JOURS_COMPTAGE_ANCIEN };
+}
+
+export interface AlertesStock {
+  sousSeuil: Produit[];
+  aEcouler: AEcouler[];
+  /** Produits jamais comptés ou comptés il y a trop longtemps, les plus anciens d'abord. */
+  comptageAncien: Array<{ produit: Produit; fraicheur: FraicheurComptage }>;
+}
+
+export function alertesStock(produits: Produit[], maintenant: Date): AlertesStock {
+  const comptageAncien = produits
+    .map((produit) => ({ produit, fraicheur: fraicheurComptage(produit, maintenant) }))
+    .filter((x) => x.fraicheur.ancien)
+    .sort((a, b) => (b.fraicheur.jours ?? Infinity) - (a.fraicheur.jours ?? Infinity) || a.produit.nom.localeCompare(b.produit.nom, 'fr'));
+  return { sousSeuil: produitsSousSeuil(produits), aEcouler: produitsAEcouler(produits, jourDe(maintenant)), comptageAncien };
+}
+
+// ─── Coût matière et marge par plat ───
+/** TVA de la restauration sur place : prix HT = prix TTC / 1,1. */
+export const TVA_RESTAURATION = 0.1;
+/** Au-delà de ce ratio coût matière / prix HT, le plat est signalé. */
+export const SEUIL_COUT_MATIERE = 0.3;
+
+const arrondi2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Σ (quantité de la recette × prix d'achat). Un ingrédient inconnu compte pour 0. */
+export function coutMatiere(article: Pick<Article, 'recette'>, produits: Produit[]): number {
+  const parId = new Map(produits.map((p) => [p.id, p]));
+  return arrondi2(article.recette.reduce((s, ing) => s + ing.quantite * (parId.get(ing.produitId)?.prixAchat ?? 0), 0));
+}
+
+export interface MargePlat {
+  prixHT: number;
+  cout: number;
+  marge: number; // € HT
+  ratio: number; // coût matière / prix HT
+  /** Ratio au-dessus du seuil de 30 %. */
+  alerte: boolean;
+  /** Recette vide ou ingrédient introuvable : le coût est sous-estimé. */
+  incomplet: boolean;
+}
+
+export function margePlat(article: Pick<Article, 'prix' | 'recette'>, produits: Produit[]): MargePlat {
+  const prixHT = arrondi2(article.prix / (1 + TVA_RESTAURATION));
+  const cout = coutMatiere(article, produits);
+  const ids = new Set(produits.map((p) => p.id));
+  return {
+    prixHT,
+    cout,
+    marge: arrondi2(prixHT - cout),
+    ratio: prixHT > 0 ? cout / prixHT : 0,
+    alerte: prixHT > 0 && cout / prixHT > SEUIL_COUT_MATIERE,
+    incomplet: article.recette.length === 0 || article.recette.some((i) => !ids.has(i.produitId)),
+  };
+}
+
+// ─── Suggestion de commande fournisseur (brouillon, jamais envoyé) ───
+/** Quantité visée après livraison : deux fois le seuil. */
+export const COEFF_REAPPRO = 2;
+
+/** Pièces : entier au-dessus ; kg et L : demi-unité au-dessus. */
+export function arrondiCommande(quantite: number, unite: Unite): number {
+  if (unite === 'pièce') return Math.ceil(quantite - 1e-9);
+  return Math.ceil(quantite * 2 - 1e-9) / 2;
+}
+
+export interface LigneSuggestion {
+  produit: Produit;
+  quantite: number;
+  montant: number; // € HT estimé
+}
+export interface CommandeSuggeree {
+  fournisseur: string;
+  lignes: LigneSuggestion[];
+  total: number;
+}
+
+export function suggererCommande(produits: Produit[]): CommandeSuggeree[] {
+  const groupes = new Map<string, LigneSuggestion[]>();
+  for (const produit of produitsSousSeuil(produits)) {
+    const quantite = arrondiCommande(COEFF_REAPPRO * produit.seuil - produit.quantite, produit.unite);
+    if (quantite <= 0) continue;
+    const fournisseur = produit.fournisseur ?? FOURNISSEUR_A_DEFINIR;
+    const liste = groupes.get(fournisseur) ?? [];
+    liste.push({ produit, quantite, montant: arrondi2(quantite * produit.prixAchat) });
+    groupes.set(fournisseur, liste);
+  }
+  return [...groupes.entries()]
+    .map(([fournisseur, lignes]) => ({
+      fournisseur,
+      lignes: lignes.sort((a, b) => a.produit.nom.localeCompare(b.produit.nom, 'fr')),
+      total: arrondi2(lignes.reduce((s, l) => s + l.montant, 0)),
+    }))
+    .sort((a, b) => Number(a.fournisseur === FOURNISSEUR_A_DEFINIR) - Number(b.fournisseur === FOURNISSEUR_A_DEFINIR) || a.fournisseur.localeCompare(b.fournisseur, 'fr'));
+}
+
+/** Total d'une commande suggérée après modification des quantités. */
+export function totalCommandeFournisseur(lignes: Array<{ produit: Pick<Produit, 'prixAchat'>; quantite: number }>): number {
+  return arrondi2(lignes.reduce((s, l) => s + l.quantite * l.produit.prixAchat, 0));
+}
+
+// ─── Pertes ───
+export interface SynthesePerte {
+  categorie: CategoriePerte;
+  /** Valeur perdue, € HT (quantité × coût unitaire du moment). */
+  euros: number;
+  nb: number;
+  /** Quantités perdues, par unité (on n'additionne jamais des kg et des pièces). */
+  quantites: Partial<Record<Unite, number>>;
+}
+
+/** Synthèse des pertes par motif sur [debut, fin] (jours inclus), annulations après préparation comprises. */
+export function syntheseDesPertes(mouvements: MouvementStock[], produits: Produit[], debut: Jour, fin: Jour): { lignes: SynthesePerte[]; total: number } {
+  const unites = new Map(produits.map((p) => [p.id, p.unite]));
+  const parCategorie = new Map<CategoriePerte, SynthesePerte>();
+  for (const m of mouvements) {
+    if (m.type !== 'perte') continue;
+    const jour = jourDe(new Date(m.date));
+    if (jour < debut || jour > fin) continue;
+    const perdu = m.perdu ?? -m.quantite;
+    const categorie = m.categoriePerte ?? 'autre';
+    const l = parCategorie.get(categorie) ?? { categorie, euros: 0, nb: 0, quantites: {} };
+    l.euros += perdu * m.coutUnitaire;
+    l.nb += 1;
+    const u = unites.get(m.produitId);
+    if (u) l.quantites[u] = Math.round(((l.quantites[u] ?? 0) + perdu) * 1000) / 1000;
+    parCategorie.set(categorie, l);
+  }
+  const lignes = [...parCategorie.values()].map((l) => ({ ...l, euros: arrondi2(l.euros) })).sort((a, b) => b.euros - a.euros);
+  return { lignes, total: arrondi2(lignes.reduce((s, l) => s + l.euros, 0)) };
 }

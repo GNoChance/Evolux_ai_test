@@ -16,7 +16,58 @@ export interface Produit {
   seuil: number;
   prixAchat: number; // € HT par unité
   dlc?: Jour;
+  /** Fournisseur habituel (sert à grouper la commande suggérée). */
+  fournisseur?: string;
+  /** Horodatage ISO du dernier comptage physique. */
+  compteLe?: string;
 }
+
+// ─── Journal des mouvements de stock ───
+export type TypeMouvement = 'initial' | 'vente' | 'annulation' | 'perte' | 'livraison' | 'ajustement';
+export type MotifPerte = 'casse' | 'dlc' | 'repas-personnel' | 'offert' | 'autre';
+/** Catégorie d'une perte : les motifs déclarés, plus l'annulation d'un plat déjà lancé. */
+export type CategoriePerte = MotifPerte | 'annulation';
+
+export interface MouvementStock {
+  id: Id;
+  produitId: Id;
+  type: TypeMouvement;
+  /** Variation signée, dans l'unité du produit (0 pour une perte déjà décomptée à la vente). */
+  quantite: number;
+  avant: number;
+  apres: number;
+  date: string; // ISO
+  motif?: string;
+  /** Ligne de commande ou livraison à l'origine du mouvement. */
+  refId?: Id;
+  /** € HT par unité au moment du mouvement (prix d'achat du produit). */
+  coutUnitaire: number;
+  /** Pour une perte : catégorie, afin de faire la synthèse par motif. */
+  categoriePerte?: CategoriePerte;
+  /** Pour une perte : quantité réellement perdue (positive), même si le stock n'a pas bougé. */
+  perdu?: number;
+}
+
+export const FOURNISSEUR_A_DEFINIR = 'Fournisseur à définir';
+
+export const TYPES_MOUVEMENT: Record<TypeMouvement, string> = {
+  initial: 'Stock initial',
+  vente: 'Vente',
+  annulation: 'Annulation',
+  perte: 'Perte',
+  livraison: 'Livraison',
+  ajustement: 'Ajustement',
+};
+
+export const MOTIFS_PERTE: Record<MotifPerte, string> = {
+  casse: 'Casse',
+  dlc: 'DLC dépassée',
+  'repas-personnel': 'Repas du personnel',
+  offert: 'Offert',
+  autre: 'Autre',
+};
+
+export const CATEGORIES_PERTE: Record<CategoriePerte, string> = { ...MOTIFS_PERTE, annulation: 'Annulation après préparation' };
 
 export type Poste = 'Cuisine' | 'Salle' | 'Plonge' | 'Gérance';
 

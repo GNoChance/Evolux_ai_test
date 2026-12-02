@@ -11,6 +11,9 @@ import { AppShell } from './app/AppShell';
 import { FournisseurRetours } from './pwa/Ticket';
 import { AccueilPage } from './features/accueil/AccueilPage';
 import { StockPage } from './features/stock/StockPage';
+import { CoutsPage } from './features/stock/CoutsPage';
+import { CommandePage } from './features/stock/CommandePage';
+import { PertesPage } from './features/stock/PertesPage';
 import { ReceptionPage } from './features/reception/ReceptionPage';
 import { PlanningPage } from './features/planning/PlanningPage';
 import { HaccpPage } from './features/haccp/HaccpPage';
@@ -29,6 +32,9 @@ createRoot(document.getElementById('root')!).render(
           <Route element={<AppShell />}>
             <Route index element={<AccueilPage />} />
             <Route path="stock" element={<StockPage />} />
+            <Route path="stock/couts" element={<CoutsPage />} />
+            <Route path="stock/commande" element={<CommandePage />} />
+            <Route path="stock/pertes" element={<PertesPage />} />
             <Route path="reception" element={<ReceptionPage />} />
             <Route path="reception/:id" element={<ReceptionPage />} />
             <Route path="planning" element={<PlanningPage />} />

@@ -2,6 +2,8 @@
 
 Document pour l'équipe (Erwann, Kevin, Noah) et le jury de la mission Evolux.AI « Prise de commande et stocks ».
 
+> Voir aussi : [le schéma global Salle, Bar, Cuisine et Stocks](schema-salle-bar-cuisine-stocks.md) et [le module Stocks](stocks.md) (journal des mouvements, alertes, coût matière, commande suggérée).
+
 ## 1. Objectif et périmètre
 
 **Objectif.** Le serveur prend la commande en salle sur tablette. Elle part toute seule au bar ou en cuisine, sur des écrans séparés. Chaque envoi fait baisser le stock existant grâce à des recettes (quantité d'ingrédients par plat).
@@ -211,7 +213,7 @@ flowchart LR
 - **Recettes.** Chaque article de la carte liste ses ingrédients (`produitId` + quantité dans l'unité du produit de stock). Exemple : un risotto consomme 0,08 kg de riz arborio, 0,05 L de crème et 0,02 kg de beurre. Les produits sont ceux de la page Stock existante : aucune seconde base de stock.
 - **Plancher à zéro.** Comme l'ajustement manuel, le stock ne devient jamais négatif.
 - **Réintégration.** Annulation d'une ligne *Envoyée* : on remet exactement les quantités mémorisées sur la ligne à l'envoi.
-- **Perte.** Annulation d'une ligne *En préparation* ou *Prête* : rien n'est remis en stock, la ligne porte `perte: true` avec son motif. Ces lignes pourront alimenter un suivi des pertes (V2).
+- **Perte.** Annulation d'une ligne *En préparation* ou *Prête* : rien n'est remis en stock, la ligne porte `perte: true` avec son motif. Elles alimentent le suivi des pertes par motif (voir [stocks.md](stocks.md)).
 - **Disponibilité en direct.** Une fonction pure calcule le nombre de portions possibles : pour chaque ingrédient, stock divisé par quantité de la recette, on garde le plus petit résultat arrondi vers le bas. 0 donne « Épuisé » ; de 1 à 3 donne « Plus que N ». Les réceptions de marchandises (module Réception) et les ajustements de stock relèvent donc aussi la disponibilité sur la carte.
 - **Limite connue de la V1.** La disponibilité est calculée pour une portion à partir du stock courant : le contenu du panier non envoyé n'est pas déduit. Le plafond de quantité de la fiche article utilise le même calcul.
 
