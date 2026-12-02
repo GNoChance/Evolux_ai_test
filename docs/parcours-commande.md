@@ -16,6 +16,8 @@ Document pour l'équipe (Erwann, Kevin, Noah) et le jury de la mission Evolux.AI
 
 **Hors périmètre** (traités par d'autres modules ou plus tard) : Réservation, Concurrents, Matériel. L'encaissement et le split d'addition sont aussi hors V1 (voir section 7).
 
+> **Limite connue de la V1 : un seul appareil.** Les données sont stockées dans le navigateur (IndexedDB). Les écrans Serveur, Bar et Cuisine se synchronisent en temps réel **entre les onglets d'un même navigateur**, mais pas encore entre deux appareils différents (tablette en salle et écran en cuisine). C'est la première étape de la V2 : une base partagée (Supabase), que l'interface `Services` permet de brancher sans modifier les écrans (voir section 7).
+
 ## 2. Parcours écran par écran
 
 Tous les écrans sont dans l'application existante, avec les mêmes composants et la même identité visuelle. L'entrée « Service » est dans la navigation. Les écrans Bar et Cuisine s'ouvrent depuis les boutons en haut du plan de salle.
@@ -160,7 +162,7 @@ Tous les écrans sont dans l'application existante, avec les mêmes composants e
 | **Ligne déjà servie** | Elle ne peut plus être annulée dans l'application (cas à traiter à l'addition, V2). |
 | **Allergie** | Champ dédié sur la fiche article, jamais noyé dans la note. Badge rouge plein dans le panier, le suivi et chez le bar ou la cuisine. |
 | **Produit épuisé** | Si un ingrédient ne suffit pas pour une portion, l'article est grisé sur la carte (badge « Épuisé »). Avec 3 portions ou moins, le badge « Plus que N » prévient le serveur. Le calcul est refait à chaque changement de stock. |
-| **Envoi par vagues** | Chaque ligne a une vague (boissons, entrées, plats, desserts), proposée selon la catégorie et modifiable. Le premier envoi part avec les boissons et les entrées (ou les plats s'il n'y a pas d'entrées) ; le serveur lance la suite vague par vague (ou tout d'un coup) quand la table est prête. quand la table est prête. Seules les lignes de la vague partent, et seules elles consomment du stock. |
+| **Envoi par vagues** | Chaque ligne a une vague (boissons, entrées, plats, desserts), proposée selon la catégorie et modifiable. Le premier envoi part avec les boissons et les entrées (ou les plats s'il n'y a pas d'entrées) ; le serveur lance la suite vague par vague (ou tout d'un coup) quand la table est prête. Seules les lignes de la vague partent, et seules elles consomment du stock. |
 | **Double tap sur « Envoyer »** | Idempotent : seules les lignes encore en brouillon partent. Un second appel, même simultané, n'envoie rien et ne décrémente pas deux fois (vérifié par un test). |
 | **Stock insuffisant au moment de l'envoi** | Le stock ne descend jamais sous 0 : on retire ce qui reste. La quantité réellement retirée est mémorisée sur la ligne, pour que la réintégration soit juste. |
 | **Hors-ligne** | **V1** : tout est stocké sur l'appareil (IndexedDB), l'application fonctionne sans réseau. Les écrans se synchronisent entre onglets du même navigateur. Un seul appareil tient donc lieu de « serveur » local. **V2** : base partagée en temps réel entre tablettes et écrans, avec file d'envoi pour rejouer les actions faites hors-ligne (voir section 7). |
@@ -219,7 +221,7 @@ flowchart LR
 
 ## 6. Modèle de données
 
-Nouveaux magasins IndexedDB (base passée en **version 2**, les magasins existants ne sont pas recréés). Amorçage de la carte et des tables, y compris pour les bases déjà existantes, via la clé `commande-v1` de la table `meta`.
+Nouveaux magasins IndexedDB (base passée en **version 2** pour la commande, puis en **version 3** pour le journal des mouvements, voir [stocks.md](stocks.md) ; les magasins existants ne sont jamais recréés). Amorçage de la carte et des tables, y compris pour les bases déjà existantes, via la clé `commande-v1` de la table `meta`.
 
 | Magasin | Contenu principal |
 |---|---|
@@ -249,7 +251,6 @@ Code : types dans `src/data/schemas.ts`, règles pures (disponibilité, suggesti
 - **Addition** : split d'addition, encaissement, moyens de paiement, TVA.
 - **Identité du serveur** : « qui a fait quoi » dans l'historique (aujourd'hui seulement le poste : Salle, Bar, Cuisine).
 - **Disponibilité plus fine** : tenir compte du panier en cours et des commandes déjà envoyées de la même table.
-- **Suivi des pertes** : rapport à partir des lignes marquées perte et de leurs motifs.
 - **Carte** : écran de gestion (prix, recettes, options, disponibilité manuelle), allergènes imposés par article, modificateurs (sans, supplément).
 - **Impression ou sonnerie** : ticket papier, alerte sonore à l'arrivée d'une commande et quand un plat est prêt.
 - **Tests de bout en bout** sur tablette réelle.

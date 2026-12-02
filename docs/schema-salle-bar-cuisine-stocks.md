@@ -60,8 +60,8 @@ sequenceDiagram
     Cui->>Cmd: Prêt
     Cmd-->>Tab: table signalée À servir
     Serv->>Cmd: Servi
-    Jrn->>Al: le riz passe sous son seuil
-    Al-->>Serv: alerte Stock et ligne dans la commande suggérée
+    Jrn->>Al: recalcul : un ingrédient passe-t-il sous son seuil ?
+    Note over Al: alerte affichée sur la page Stock<br/>et ligne ajoutée à la commande suggérée<br/>(pas de notification en V1)
 ```
 
 ## 3. Légende
@@ -78,3 +78,7 @@ sequenceDiagram
 - Un seul chemin modifie la quantité d'un produit : le **journal des mouvements**. Vente, annulation, livraison, ajustement, comptage et perte y passent tous.
 - Les **alertes**, le **coût matière** et la **commande suggérée** sont calculés à la volée à partir du stock : aucune table dédiée.
 - La **réception** referme la boucle : une livraison contrôlée ajoute au stock par un mouvement `livraison`.
+
+**Limites de la V1.**
+- **Un seul appareil** : les flux Tablette → Bar / Cuisine passent par la base locale du navigateur. Ils sont temps réel entre onglets d'un même navigateur, pas encore entre une tablette et un écran cuisine distincts (V2 : base partagée Supabase).
+- **Alertes passives** : elles sont visibles à l'ouverture de la page Stock, sans notification (V2).

@@ -59,9 +59,13 @@ La **synthèse des pertes** (écran Pertes, 7 derniers jours) regroupe par motif
 
 Elle inclut une catégorie supplémentaire, **annulation après préparation**, alimentée par les mouvements de quantité 0 décrits plus haut.
 
+Les **écarts de comptage négatifs** (mouvements `ajustement` de motif « Comptage », quantité < 0) forment une ligne distincte, **« Écart d'inventaire (non expliqué) »**, en quantité et en €. Elle reste hors du total des pertes déclarées : une perte déclarée a une cause connue, un écart d'inventaire non. Les écarts positifs (surplus) sont ignorés.
+
 ## 6. Alertes
 
 Toutes sont **calculées à la volée** à partir des produits (fonctions pures de `src/data/rules.ts`, testées). Aucune table d'alertes.
+
+**Limite de la V1 : les alertes sont passives.** Elles s'affichent dans le bandeau de la page Stock (et l'accueil signale les produits sous le seuil), mais aucune notification n'est envoyée au moment où un produit passe sous son seuil ou approche de sa DLC. Les notifications actives sont prévues en V2.
 
 | Alerte | Règle |
 |---|---|
@@ -85,8 +89,6 @@ Formules (`coutMatiere`, `margePlat`) :
 Exemple avec les données de démonstration : le filet de bœuf (27 € TTC) consomme 0,2 kg de filet, 0,2 kg de frites et 0,02 kg de beurre aux prix d'achat de la démo. Son ratio dépasse 30 % : il apparaît en tête de liste avec le badge.
 
 Migration `tva-v1` (`meta`) : les articles d'une base existante reçoivent le taux du seed par id, 10 % si l'id est inconnu. Les nouveaux articles alcoolisés doivent porter `tva: 0.2`.
-
-Page Pertes : les écarts de comptage négatifs (mouvements `ajustement` de motif « Comptage », quantité < 0) forment une ligne distincte « Écart d'inventaire (non expliqué) », en quantité et en €, hors du total des pertes déclarées. Les écarts positifs (surplus) sont ignorés.
 
 ## 8. Suggestion de commande fournisseur
 
