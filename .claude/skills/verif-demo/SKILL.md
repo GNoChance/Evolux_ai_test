@@ -16,7 +16,7 @@ Un seul contrôle fait foi : `npm run verif:demo`. Il vérifie la version en lig
    ```
    Sans argument : production `https://evolux-ai-test.vercel.app`. Build local : `npm run build && npm run preview` d'abord, puis `-- http://localhost:4173`.
 2. **Code de sortie 2** (prérequis manquant) : faire ce que le script affiche (`npm install`, ou une fois `npx playwright install chromium`) puis relancer.
-3. **Version attendue** (production seulement) : `git fetch -q origin && git rev-parse --short origin/main` ; comparer au « commit en ligne » affiché. Différent → la production n'est pas à jour (`/deployer`, ou attendre un déploiement en cours avec `npm run attendre:deploiement -- <commit>`).
+3. **Version attendue** : sur la production, le script compare lui-même le commit servi à `origin/main` (après `git fetch`) ; pour un build local ou un autre commit, passer `-- <adresse> --attendu <commit>`. « Le site sert X, attendu Y » → la production n'est pas à jour (`/deployer`, ou attendre un déploiement en cours avec `npm run attendre:deploiement -- <commit>`).
 4. **En cas d'échec** : ouvrir les captures `verif-demo-out/<étape>-*.png` indiquées et en déduire la cause probable.
 
 ## Compte rendu (cette forme, 6 lignes max)

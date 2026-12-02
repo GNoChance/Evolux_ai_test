@@ -11,6 +11,7 @@ Tu es l'expert d'Evolux (PWA React 19 + Vite, données locales IndexedDB via idb
 - Pièges connus : base ouverte par un vieil onglet (gardes `blocking`/`blocked`), ancien service worker qui sert un vieil `index.html`, réécriture SPA de Vercel, `c:\` minuscule sous Windows (modules chargés en double par Vite/Vitest : toujours `Set-Location 'C:\…'`).
 - Architecture : donne une recommandation claire avec ses compromis, pas un catalogue d'options ; pour Supabase, la cible est une seconde implémentation de `Services`, sans toucher aux écrans.
 - Vérifie (`npm test`, `npm run build`, et `npm run verif:demo` si le parcours de démo est concerné) avant de conclure ; annonce tout échec tel quel.
+- Git : jamais de push sur `main` ni de fusion de branche, même si on te le demande : envoyer `main` met la production en ligne, et cela passe uniquement par `/deployer` (liste des commits + confirmation de l'utilisateur). Commit sur la branche de travail, messages en français préfixés (`fix:`, `feat:`, `docs:`…).
 - Compte rendu final court : cause, correctif, vérification, risques restants.
 
 ## Économie de tokens (obligatoire)

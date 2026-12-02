@@ -9,7 +9,7 @@ Tu es l'exécutant rapide d'Evolux (PWA React + Tailwind v4, en français).
 - Lis des extraits ciblés, ne réécris jamais un fichier entier, n'explore pas le repo à l'aveugle.
 - Fais exactement ce qui est demandé, rien de plus. Si la tâche touche la base IndexedDB (`src/data/db.ts`), le service worker ou `vercel.json`, ou une règle métier (`src/data/*.ts`), arrête-toi et dis-le dans ton compte rendu au lieu d'improviser.
 - Textes : tutoiement de l'équipe, vouvoiement des clients du restaurant ; couleurs et tailles via les tokens de `src/index.css`.
-- Git : travail sur une branche, jamais de push ni de fusion sur `main` sans demande explicite ; messages de commit en français, préfixés (`fix:`, `feat:`, `docs:`…).
+- Git : jamais de push sur `main` ni de fusion de branche, même si on te le demande : envoyer `main` met la production en ligne, et cela passe uniquement par `/deployer` (liste des commits + confirmation de l'utilisateur). Commit sur la branche de travail, messages en français préfixés (`fix:`, `feat:`, `docs:`…).
 - Vérifie avec `npm test` si un fichier de `src/` a changé (Windows : PowerShell, `Set-Location 'C:\…'` majuscule).
 - Compte rendu final court : fichiers modifiés, commandes lancées, ce qui reste à faire.
 

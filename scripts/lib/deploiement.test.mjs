@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { attendreVersion, memeCommit, normaliserAdresse } from './deploiement.mjs';
+import { attendreVersion, controleVersion, lireArguments, memeCommit, normaliserAdresse, PRODUCTION } from './deploiement.mjs';
 
 const horloge = () => {
   let t = 0;
@@ -45,5 +45,36 @@ describe('attendreVersion', () => {
     const essais = [];
     await attendreVersion({ lire: async () => 'b9bc330', attendu: 'b9bc330', intervalleMs: 10, delaiMaxMs: 100, dormir: async () => {}, maintenant: horloge(), surEssai: (e) => essais.push(e) });
     expect(essais).toEqual([{ essai: 1, vu: 'b9bc330', erreur: null }]);
+  });
+});
+
+describe('controleVersion', () => {
+  it('commit servi = commit attendu → ok', () => {
+    const r = controleVersion('67cc3792f76bc13e6cb57b3cede0c1fa0f06258f', '67cc379');
+    expect(r.ok).toBe(true);
+    expect(r.texte).toContain('67cc379');
+  });
+  it('ancien commit servi → pas ok, dit lequel est servi et lequel est attendu', () => {
+    const r = controleVersion('b9bc3305d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6', '67cc3792f76bc13e6cb57b3cede0c1fa0f06258f');
+    expect(r.ok).toBe(false);
+    expect(r.texte).toContain('b9bc330');
+    expect(r.texte).toContain('67cc379');
+  });
+  it('sans commit attendu → ok, en le signalant', () => {
+    const r = controleVersion('b9bc3305d1e2f3a4', null);
+    expect(r.ok).toBe(true);
+    expect(r.texte).toMatch(/aucun commit attendu/);
+  });
+});
+
+describe('lireArguments', () => {
+  it('adresse et --attendu', () => {
+    expect(lireArguments(['http://localhost:4173/', '--attendu', 'abc1234'])).toEqual({ adresse: 'http://localhost:4173', attendu: 'abc1234' });
+  });
+  it('rien → production, pas de commit attendu', () => {
+    expect(lireArguments([])).toEqual({ adresse: PRODUCTION, attendu: null });
+  });
+  it('--attendu seul → production', () => {
+    expect(lireArguments(['--attendu', 'abc1234'])).toEqual({ adresse: PRODUCTION, attendu: 'abc1234' });
   });
 });

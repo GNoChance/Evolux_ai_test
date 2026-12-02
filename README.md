@@ -61,8 +61,9 @@ On Windows, run `npm test` and `npm run dev` from a path with an upper-case driv
 Every build publishes `version.json` (`{ commit, construitLe }`), so you can tell which commit a site really serves.
 
 ```bash
-npm run verif:demo                                # production: version, key addresses, full booking journey (headless Chromium)
+npm run verif:demo                                # production: served commit = origin/main, key addresses, full booking journey (headless Chromium)
 npm run verif:demo -- http://localhost:4173       # a local build (after npm run build && npm run preview)
+npm run verif:demo -- <url> --attendu <commit>    # also fail if the site does not serve this commit
 npm run attendre:deploiement -- <commit> [url]    # wait until the site serves this commit (6 min max)
 ```
 

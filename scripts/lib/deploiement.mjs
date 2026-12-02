@@ -50,3 +50,23 @@ export async function attendreVersion({ lire, attendu, intervalleMs, delaiMaxMs,
     await dormir(intervalleMs);
   }
 }
+
+/**
+ * Compare le commit servi au commit attendu (null = rien à comparer, ex. build local).
+ * @returns {{ ok: boolean, texte: string }}
+ */
+export function controleVersion(servi, attendu) {
+  const court = (c) => String(c).slice(0, 7);
+  if (!attendu) return { ok: true, texte: `commit en ligne : ${court(servi)} (aucun commit attendu fourni)` };
+  if (memeCommit(servi, attendu)) return { ok: true, texte: `commit en ligne : ${court(servi)} = attendu` };
+  return { ok: false, texte: `le site sert ${court(servi)}, attendu ${court(attendu)} : pas encore à jour` };
+}
+
+/** `[adresse] [--attendu <commit>]` → { adresse, attendu }. */
+export function lireArguments(argv) {
+  const args = [...argv];
+  let attendu = null;
+  const i = args.indexOf('--attendu');
+  if (i !== -1) [, attendu] = args.splice(i, 2);
+  return { adresse: normaliserAdresse(args[0] ?? PRODUCTION), attendu: attendu ?? null };
+}

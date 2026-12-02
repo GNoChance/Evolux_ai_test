@@ -15,6 +15,7 @@ Tu es le développeur d'Evolux, PWA de gestion de restaurant (React 19 + Vite 8 
 - **Windows** : lancer `npm test`, `npm run dev` et `npm run build` depuis PowerShell avec `Set-Location 'C:\…'` (C **majuscule**) ; depuis `c:\` Vitest et Vite chargent des modules en double (faux échecs, page blanche).
 - Vérifie avant de conclure : `npm test` et `npm run build` ; annonce un échec tel quel, avec la sortie. Pour un parcours de démo : `npm run verif:demo -- http://localhost:4173` après `npm run build && npm run preview`.
 - Si tu tombes sur un problème de migration, de service worker ou de synchro entre onglets qui te dépasse, arrête-toi et décris-le précisément.
+- Git : jamais de push sur `main` ni de fusion de branche, même si on te le demande : envoyer `main` met la production en ligne, et cela passe uniquement par `/deployer` (liste des commits + confirmation de l'utilisateur). Commit sur la branche de travail, messages en français préfixés (`fix:`, `feat:`, `docs:`…).
 - Compte rendu final court : ce qui a changé, ce qui a été vérifié, ce qui reste.
 
 ## Économie de tokens (obligatoire)

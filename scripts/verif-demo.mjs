@@ -2,15 +2,16 @@
 /**
  * Vérification avant démo : version en ligne, adresses clés, puis parcours complet
  * (faux site → module de réservation → app → notification) dans un Chromium headless jetable.
- * Usage : npm run verif:demo -- [adresse]   (défaut : production)
+ * Usage : npm run verif:demo -- [adresse] [--attendu <commit>]   (défaut : production, attendu = origin/main)
  * Codes de sortie : 0 prêt, 1 pas prêt, 2 prérequis manquant.
  * Aucun identifiant : la session de l'app est posée directement dans le navigateur jetable.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { verifierAdresses } from './lib/adresses.mjs';
-import { lireVersionEnLigne, normaliserAdresse, PRODUCTION } from './lib/deploiement.mjs';
+import { controleVersion, lireArguments, lireVersionEnLigne, PRODUCTION } from './lib/deploiement.mjs';
 
-const base = normaliserAdresse(process.argv[2] ?? PRODUCTION);
+const { adresse: base, attendu: attenduArg } = lireArguments(process.argv.slice(2));
 const DOSSIER = 'verif-demo-out';
 const DELAI = 15_000;
 const NOM = 'Vérif démo';
@@ -21,13 +22,28 @@ const ko = (texte) => {
   echecs.push(texte);
 };
 
+/** Dernier commit de main sur GitHub (null si git est indisponible). */
+function commitDeMain() {
+  try {
+    execFileSync('git', ['fetch', '-q', 'origin', 'main'], { stdio: 'ignore', timeout: 20_000 });
+  } catch {
+    /* hors ligne : on compare au dernier origin/main connu */
+  }
+  try {
+    return execFileSync('git', ['rev-parse', 'origin/main'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return null;
+  }
+}
+
 console.log(`Vérification de ${base}\n`);
 
 // 1. Version
 console.log('Version');
 try {
   const commit = await lireVersionEnLigne(base);
-  ok(`commit en ligne : ${commit.slice(0, 7)}`);
+  const v = controleVersion(commit, attenduArg ?? (base === PRODUCTION ? commitDeMain() : null));
+  (v.ok ? ok : ko)(v.texte);
 } catch (e) {
   console.log(`  ! version inconnue (${e.message}) — déploiement antérieur à version.json ?`);
 }
