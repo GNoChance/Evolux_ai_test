@@ -93,9 +93,13 @@ export function raisonIndisponible(c: CreneauDispo | undefined): string {
   return c?.depasse ? ERREURS.complet : ERREURS.passe;
 }
 
+/** Chiffres seuls ; un numéro français en +33 ou 0033 est ramené à 0X… (un même client, quelle que soit l'écriture). */
 export function normaliserTelephone(t: string): string {
   const s = t.trim();
-  return (s.startsWith('+') ? '+' : '') + s.replace(/\D/g, '');
+  const chiffres = s.replace(/\D/g, '');
+  if (s.startsWith('+33')) return '0' + chiffres.slice(2);
+  if (!s.startsWith('+') && chiffres.startsWith('0033')) return '0' + chiffres.slice(4);
+  return (s.startsWith('+') ? '+' : '') + chiffres;
 }
 
 /** Message d'erreur affichable tel quel, ou `null` si la demande est acceptable. */

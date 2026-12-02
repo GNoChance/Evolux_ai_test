@@ -113,6 +113,7 @@ export function AjoutReservation({ ouverte, onFermer, jourInitial }: { ouverte: 
                 <p className="min-w-0 flex-1">
                   <span className="font-semibold">Client connu : {connu.nom}</span> · {pluriel(connu.visites, 'visite')}
                   {connu.noShows > 0 && <span className="font-medium text-brique"> · {pluriel(connu.noShows, 'no-show')}</span>}
+                  {connu.consentementLe && <span> · accepte déjà nos nouvelles</span>}
                   {connu.notes && <span className="block text-craie">« {connu.notes} »</span>}
                 </p>
                 {!dejaRepris && (

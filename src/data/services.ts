@@ -94,6 +94,8 @@ export interface ClientsService {
   stats(): Promise<Record<string, StatsClient>>;
   /** Notes de l'équipe ; vides = effacées. */
   enregistrerNotes(telephone: string, notes: string, maintenant?: Date): Promise<void>;
+  /** Retrait explicite de l'accord aux nouvelles par e-mail (un nouvel accord donné ensuite le rétablit). */
+  retirerConsentement(telephone: string, maintenant?: Date): Promise<void>;
   /** Droit à l'effacement : anonymise ses réservations et efface ses notes. Refusé s'il a une réservation à venir. */
   supprimer(telephone: string, maintenant?: Date): Promise<void>;
 }
@@ -425,14 +427,14 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
       async tous(maintenant = new Date()) {
         const d = await db();
         const [rs, notes] = await Promise.all([d.getAll('reservations'), d.getAll('clients')]);
-        return fichesClients(rs, Object.fromEntries(notes.map((n) => [n.telephone, n.notes])), maintenant);
+        return fichesClients(rs, Object.fromEntries(notes.map((n) => [n.telephone, { notes: n.notes || undefined, retraitLe: n.retraitLe }])), maintenant);
       },
       async fiche(telephone, maintenant = new Date()) {
         const d = await db();
         const tel = normaliserTelephone(telephone);
-        const rs = (await d.getAll('reservations')).filter((r) => r.telephone === tel);
-        const note = await d.get('clients', tel);
-        return fichesClients(rs, note ? { [tel]: note.notes } : {}, maintenant)[0] ?? null;
+        const rs = (await d.getAll('reservations')).filter((r) => r.telephone && normaliserTelephone(r.telephone) === tel);
+        const extra = await d.get('clients', tel);
+        return fichesClients(rs, extra ? { [tel]: { notes: extra.notes || undefined, retraitLe: extra.retraitLe } } : {}, maintenant)[0] ?? null;
       },
       async stats() {
         return statsClients(await (await db()).getAll('reservations'));
@@ -441,15 +443,24 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         const d = await db();
         const tel = normaliserTelephone(telephone);
         const texte = notes.trim();
-        if (texte) await d.put('clients', { telephone: tel, notes: texte, majLe: maintenant.toISOString() });
+        const avant = await d.get('clients', tel);
+        // La fiche garde aussi le retrait de l'accord : on ne l'efface pas avec des notes vides.
+        if (texte || avant?.retraitLe) await d.put('clients', { ...avant, telephone: tel, notes: texte, majLe: maintenant.toISOString() });
         else await d.delete('clients', tel);
+        signaler();
+      },
+      async retirerConsentement(telephone, maintenant = new Date()) {
+        const d = await db();
+        const tel = normaliserTelephone(telephone);
+        const avant = await d.get('clients', tel);
+        await d.put('clients', { notes: '', ...avant, telephone: tel, retraitLe: maintenant.toISOString(), majLe: maintenant.toISOString() });
         signaler();
       },
       async supprimer(telephone, maintenant = new Date()) {
         const tel = normaliserTelephone(telephone);
         const auj = jourDe(maintenant);
         const tx = (await db()).transaction(['reservations', 'clients'], 'readwrite');
-        const siennes = (await tx.objectStore('reservations').getAll()).filter((r) => r.telephone === tel);
+        const siennes = (await tx.objectStore('reservations').getAll()).filter((r) => r.telephone && normaliserTelephone(r.telephone) === tel);
         if (siennes.some((r) => r.statut === 'confirmee' && r.jour >= auj)) {
           tx.abort();
           await tx.done.catch(() => undefined);

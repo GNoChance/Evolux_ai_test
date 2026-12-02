@@ -173,7 +173,7 @@ const NOTES = ['Allergie fruits à coque', 'Anniversaire', 'Poussette', 'Table a
  * Coordonnées de démo d'un client, toujours les mêmes pour un même nom (pour que la fiche client
  * retrouve ses visites) : numéro inventé, e-mail @example.com pour environ un client sur deux.
  */
-function contactDemo(nom: string, depuis: Date) {
+export function contactDemo(nom: string, depuis: Date) {
   const i = NOMS_CLIENTS.indexOf(nom);
   const email = bruit(`e${nom}`) < 0.55 ? `${nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()}@example.com` : undefined;
   return {
@@ -181,6 +181,15 @@ function contactDemo(nom: string, depuis: Date) {
     ...(email ? { email } : {}),
     ...(email && bruit(`c${nom}`) < 0.7 ? { consentementLe: new Date(depuis.getTime() - 40 * 86_400_000).toISOString() } : {}),
   };
+}
+
+/** Ancienne réservation de démo (identifiant r-demo-, nom de démo) : rattachée au numéro du client de démo ; sinon null. */
+export function rattacherDemo(r: Reservation): Reservation | null {
+  if (!r.id.startsWith('r-demo-') || r.id.startsWith('r-demo-h-') || !NOMS_CLIENTS.includes(r.nom)) return null;
+  const contact = contactDemo(r.nom, new Date(r.creeeLe));
+  if (r.telephone === contact.telephone) return null;
+  const { email: _e, consentementLe: _c, ...reste } = r;
+  return { ...reste, ...contact };
 }
 
 /** Réservations de démo d'aujourd'hui à J+6 : noms inventés, déjà vues, sous 70 % de la capacité. */

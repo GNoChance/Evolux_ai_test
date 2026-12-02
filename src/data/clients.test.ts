@@ -44,10 +44,10 @@ describe('fichesClients', () => {
     expect(f!.nom).toBe('Martin C.');
     expect(f!.email).toBe('claire@example.com');
   });
-  it('consentement : le dernier choix donné avec un e-mail fait foi', () => {
+  it('consentement : un accord donné reste valable, même si une réservation suivante n’a pas la case cochée', () => {
     const accord = fichesClients([r({ email: 'a@example.com', consentementLe: '2026-11-01T10:00:00.000Z' })], {}, maintenant)[0]!;
     expect(accord.consentementLe).toBe('2026-11-01T10:00:00.000Z');
-    const retrait = fichesClients(
+    const plusTard = fichesClients(
       [
         r({ email: 'a@example.com', consentementLe: '2026-11-01T10:00:00.000Z', creeeLe: '2026-11-01T10:00:00.000Z' }),
         r({ email: 'a@example.com', creeeLe: '2026-11-15T10:00:00.000Z' }),
@@ -55,14 +55,38 @@ describe('fichesClients', () => {
       {},
       maintenant,
     )[0]!;
-    expect(retrait.consentementLe).toBeUndefined();
+    expect(plusTard.consentementLe).toBe('2026-11-01T10:00:00.000Z');
+  });
+  it('consentement : retiré explicitement, il ne compte plus ; redonné ensuite, il revient', () => {
+    const resa = r({ email: 'a@example.com', consentementLe: '2026-11-01T10:00:00.000Z' });
+    const retire = fichesClients([resa], { '0612345678': { retraitLe: '2026-11-10T10:00:00.000Z' } }, maintenant)[0]!;
+    expect(retire.consentementLe).toBeUndefined();
+    expect(retire.retraitLe).toBe('2026-11-10T10:00:00.000Z');
+    const redonne = fichesClients([resa, r({ email: 'a@example.com', consentementLe: '2026-11-20T10:00:00.000Z' })], { '0612345678': { retraitLe: '2026-11-10T10:00:00.000Z' } }, maintenant)[0]!;
+    expect(redonne.consentementLe).toBe('2026-11-20T10:00:00.000Z');
+  });
+  it('+33 et 0 : un seul et même client', () => {
+    const fiches = fichesClients([r({ telephone: '+33612345678' }), r({ telephone: '0612345678' })], {}, maintenant);
+    expect(fiches).toHaveLength(1);
+    expect(fiches[0]!.telephone).toBe('0612345678');
+    expect(fiches[0]!.visites).toBe(2);
+    expect(statsClients([r({ telephone: '+33612345678' })])['0612345678']).toEqual({ visites: 1, noShows: 0 });
+  });
+  it('nom du contact : celui de la réservation qui porte l’e-mail', () => {
+    const [f] = fichesClients(
+      [r({ nom: 'Claire', email: 'claire@example.com', creeeLe: '2026-11-01T10:00:00.000Z' }), r({ nom: 'Paul', creeeLe: '2026-11-15T10:00:00.000Z' })],
+      {},
+      maintenant,
+    );
+    expect(f!.nom).toBe('Paul');
+    expect(f!.nomContact).toBe('Claire');
   });
   it('prochaine réservation : la plus proche, confirmée, à partir d’aujourd’hui', () => {
     const [f] = fichesClients([r({ jour: '2026-12-10', statut: 'confirmee' }), r({ jour: '2026-12-06', statut: 'confirmee' }), r({ jour: '2026-12-05', statut: 'annulee' })], {}, maintenant);
     expect(f!.prochaine?.jour).toBe('2026-12-06');
   });
   it('notes de l’équipe rattachées par téléphone', () => {
-    const [f] = fichesClients([r()], { '0612345678': 'Allergie fruits à coque' }, maintenant);
+    const [f] = fichesClients([r()], { '0612345678': { notes: 'Allergie fruits à coque' } }, maintenant);
     expect(f!.notes).toBe('Allergie fruits à coque');
   });
   it('ignore les réservations anonymisées (sans téléphone)', () => {
@@ -91,6 +115,20 @@ describe('csvContacts', () => {
       fiche({ nom: 'Sans mail', consentementLe: '2026-11-01T10:00:00.000Z' }),
     ]);
     expect(csv.split('\r\n')).toEqual(['nom;email;telephone;consentement_le', 'Martin;a@example.com;0612345678;2026-11-01']);
+  });
+  it('un e-mail n’apparaît qu’une fois, au nom de la personne qui l’a donné', () => {
+    const csv = csvContacts([
+      fiche({ nom: 'Paul', nomContact: 'Claire', email: 'claire@example.com', consentementLe: '2026-11-01T10:00:00.000Z' }),
+      fiche({ telephone: '0699999999', nomContact: 'Claire', email: 'claire@example.com', consentementLe: '2026-11-05T10:00:00.000Z' }),
+    ]);
+    expect(csv.split('\r\n')).toEqual(['nom;email;telephone;consentement_le', 'Claire;claire@example.com;0699999999;2026-11-05']);
+  });
+  it('accord retiré depuis un autre numéro avec le même e-mail : exclu', () => {
+    const csv = csvContacts([
+      fiche({ email: 'a@example.com', consentementLe: '2026-11-01T10:00:00.000Z' }),
+      fiche({ telephone: '0699999999', email: 'a@example.com', retraitLe: '2026-11-10T10:00:00.000Z' }),
+    ]);
+    expect(csv.split('\r\n')).toHaveLength(1);
   });
   it('guillemets et formules neutralisés', () => {
     const csv = csvContacts([fiche({ nom: '=HYPERLINK("x");"Bob"', email: 'a@example.com', consentementLe: '2026-11-01T10:00:00.000Z' })]);

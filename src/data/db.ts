@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Article, Commande, Creneau, Employe, Livraison, MouvementStock, PointControle, Pointage, Produit, Releve, Reservation, TableSalle, VenteJour } from './schemas';
 import { FOURNISSEUR_A_DEFINIR } from './schemas';
-import { genererCarte, genererDemo, genererHistorique, genererReservations, genererTables, genererVentes } from './seed';
+import { genererCarte, genererDemo, genererHistorique, genererReservations, genererTables, genererVentes, rattacherDemo } from './seed';
 
 interface EvoluxDB extends DBSchema {
   produits: { key: string; value: Produit };
@@ -14,7 +14,7 @@ interface EvoluxDB extends DBSchema {
   ventes: { key: string; value: VenteJour };
   reservations: { key: string; value: Reservation; indexes: { jour: string } };
   /** Notes de l'équipe sur un client (allergies, préférences), par téléphone normalisé. */
-  clients: { key: string; value: { telephone: string; notes: string; majLe: string } };
+  clients: { key: string; value: { telephone: string; notes: string; majLe: string; retraitLe?: string } };
   articles: { key: string; value: Article };
   tables: { key: string; value: TableSalle };
   commandes: { key: string; value: Commande };
@@ -152,6 +152,11 @@ async function completerHistorique(db: DB) {
   const tx = db.transaction(['reservations', 'meta'], 'readwrite');
   const magasin = tx.objectStore('reservations');
   for (const r of genererHistorique(new Date())) if (!(await magasin.get(r.id))) await magasin.put(r);
+  // Les réservations de démo d'avant avaient chacune leur numéro : on les rattache aux clients de démo.
+  for (const r of await magasin.getAll()) {
+    const rattachee = rattacherDemo(r);
+    if (rattachee) await magasin.put(rattachee);
+  }
   await tx.objectStore('meta').put({ cle: 'historique-v1', valeur: new Date().toISOString() });
   await tx.done;
 }

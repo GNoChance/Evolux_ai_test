@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { BookX, Check, Ellipsis, Globe, Mail, Phone, Plus, RotateCcw, UserX } from 'lucide-react';
-import { actionsCarte, couvertsReserves, REGLES, SERVICES, type ActionCarte } from '@/data/reservations';
+import { actionsCarte, couvertsReserves, normaliserTelephone, REGLES, SERVICES, type ActionCarte } from '@/data/reservations';
 import { ajouterJours, jourDe, jourLong, lundiDe } from '@/data/rules';
 import type { Jour, Reservation, Service, StatutReservation } from '@/data/schemas';
 import { services } from '@/data/services';
@@ -166,7 +166,7 @@ function CarteReservation({ r, maintenant, stats, onFiche }: { r: Reservation } 
   const nouvelle = r.origine === 'en-ligne' && !r.vueLe;
   const Origine = r.origine === 'en-ligne' ? Globe : Phone;
   const { principale, secondaire } = actionsCarte(r, maintenant);
-  const suivi = r.telephone ? stats[r.telephone] : undefined;
+  const suivi = r.telephone ? stats[normaliserTelephone(r.telephone)] : undefined;
 
   const changer = async (statut: StatutReservation) => {
     setMenu(false);

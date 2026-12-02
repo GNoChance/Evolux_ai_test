@@ -90,9 +90,26 @@ function Contenu({ fiche, onFermer }: { fiche: FicheClient; onFermer: () => void
           </p>
         )}
         {fiche.email && (
-          <p className="text-sm text-muted">
-            {fiche.consentementLe ? `Accepte nos nouvelles par e-mail (depuis le ${dateCourte(fiche.consentementLe)}).` : 'N’a pas accepté nos nouvelles par e-mail.'}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <p className="text-sm text-muted">
+              {fiche.consentementLe
+                ? `Accepte nos nouvelles par e-mail (depuis le ${dateCourte(fiche.consentementLe)}).`
+                : fiche.retraitLe
+                  ? `A retiré son accord le ${dateCourte(fiche.retraitLe)}.`
+                  : 'N’a pas accepté nos nouvelles par e-mail.'}
+            </p>
+            {fiche.consentementLe && (
+              <Bouton
+                variante="fantome"
+                taille="s"
+                onClick={() =>
+                  void services.clients.retirerConsentement(fiche.telephone).then(() => notifier({ type: 'valide', titre: 'Accord retiré', texte: `${fiche.nom} ne recevra plus nos nouvelles.` }))
+                }
+              >
+                Retirer son accord
+              </Bouton>
+            )}
+          </div>
         )}
       </div>
 

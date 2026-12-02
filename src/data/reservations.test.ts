@@ -105,7 +105,9 @@ describe('normaliserTelephone / verifierDemande', () => {
     ...p,
   });
   it('normalise', () => {
-    expect(normaliserTelephone('+33 6 12 34 56 78')).toBe('+33612345678');
+    expect(normaliserTelephone('+33 6 12 34 56 78')).toBe('0612345678');
+    expect(normaliserTelephone('0033 6 12 34 56 78')).toBe('0612345678');
+    expect(normaliserTelephone('+44 20 7946 0958')).toBe('+442079460958');
     expect(normaliserTelephone('06.12.34-56 78')).toBe('0612345678');
   });
   it('accepte une demande valide et les formats usuels', () => {
