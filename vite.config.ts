@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath, URL } from 'node:url';
 import { HORS_APP } from './src/pwa/exclusions';
+// @ts-expect-error module JS sans déclaration de types
+import { pluginVersion } from './scripts/lib/version.mjs';
 
 // Fond de la DA (Crème Lumière) : sert pour le manifest et la barre d'état.
 const CREME = '#F6F3DE';
@@ -14,6 +16,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    pluginVersion(),
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
