@@ -16,7 +16,61 @@ export interface Produit {
   seuil: number;
   prixAchat: number; // € HT par unité
   dlc?: Jour;
+  /** Fournisseur habituel (sert à grouper la commande suggérée). */
+  fournisseur?: string;
+  /** Horodatage ISO du dernier comptage physique. */
+  compteLe?: string;
 }
+
+// ─── Journal des mouvements de stock ───
+export type TypeMouvement = 'initial' | 'vente' | 'annulation' | 'perte' | 'livraison' | 'ajustement';
+export type MotifPerte = 'casse' | 'dlc' | 'repas-personnel' | 'offert' | 'autre';
+/** Catégorie d'une perte : les motifs déclarés, plus l'annulation d'un plat déjà lancé. */
+export type CategoriePerte = MotifPerte | 'annulation';
+
+export interface MouvementStock {
+  id: Id;
+  produitId: Id;
+  type: TypeMouvement;
+  /** Variation signée, dans l'unité du produit (0 pour une perte déjà décomptée à la vente). */
+  quantite: number;
+  avant: number;
+  apres: number;
+  date: string; // ISO
+  motif?: string;
+  /** Ligne de commande ou livraison à l'origine du mouvement. */
+  refId?: Id;
+  /** € HT par unité au moment du mouvement (prix d'achat du produit). */
+  coutUnitaire: number;
+  /** Pour une perte : catégorie, afin de faire la synthèse par motif. */
+  categoriePerte?: CategoriePerte;
+  /** Pour une perte : quantité réellement perdue (positive), même si le stock n'a pas bougé. */
+  perdu?: number;
+}
+
+/** Motif des mouvements `ajustement` écrits par un comptage physique. */
+export const MOTIF_COMPTAGE = 'Comptage';
+
+export const FOURNISSEUR_A_DEFINIR = 'Fournisseur à définir';
+
+export const TYPES_MOUVEMENT: Record<TypeMouvement, string> = {
+  initial: 'Stock initial',
+  vente: 'Vente',
+  annulation: 'Annulation',
+  perte: 'Perte',
+  livraison: 'Livraison',
+  ajustement: 'Ajustement',
+};
+
+export const MOTIFS_PERTE: Record<MotifPerte, string> = {
+  casse: 'Casse',
+  dlc: 'DLC dépassée',
+  'repas-personnel': 'Repas du personnel',
+  offert: 'Offert',
+  autre: 'Autre',
+};
+
+export const CATEGORIES_PERTE: Record<CategoriePerte, string> = { ...MOTIFS_PERTE, annulation: 'Annulation après préparation' };
 
 export type Poste = 'Cuisine' | 'Salle' | 'Plonge' | 'Gérance';
 
@@ -150,4 +204,87 @@ export const ZONES: Record<Zone, string> = {
   sec: 'Réserve sèche',
   surgele: 'Surgelés',
   boissons: 'Boissons',
+};
+
+// ─── Prise de commande ───
+export type PosteProduction = 'bar' | 'cuisine';
+export type Vague = 'boisson' | 'entree' | 'plat' | 'dessert';
+export type StatutLigne = 'brouillon' | 'envoyee' | 'en-preparation' | 'prete' | 'servie' | 'annulee';
+
+/** Quantité d'un produit du stock consommée par une portion (dans l'unité du produit). */
+export interface IngredientRecette {
+  produitId: Id;
+  quantite: number;
+}
+
+export interface OptionArticle {
+  libelle: string; // ex. « Cuisson »
+  choix: string[];
+}
+
+export interface Article {
+  id: Id;
+  nom: string;
+  categorie: string; // Entrées, Plats, Desserts, Boissons…
+  prix: number; // € TTC
+  poste: PosteProduction;
+  recette: IngredientRecette[];
+  options?: OptionArticle;
+  allergenes?: string[];
+  /** Taux de TVA (0,1 ou 0,2). Absent : 10 % (restauration), voir `tauxTva`. */
+  tva?: number;
+}
+
+export interface TableSalle {
+  id: Id;
+  nom: string;
+  places: number;
+}
+
+export interface LigneCommande {
+  id: Id;
+  articleId: Id;
+  nom: string;
+  prix: number; // figé à la vente
+  quantite: number;
+  poste: PosteProduction;
+  vague: Vague;
+  statut: StatutLigne;
+  note?: string;
+  allergie?: string; // champ dédié, jamais mélangé à la note
+  options?: string; // choix retenu (ex. « À point »)
+  creeeA: string; // ISO
+  envoyeeA?: string;
+  priseEnChargeA?: string;
+  preteA?: string;
+  servieA?: string;
+  annuleeA?: string;
+  motifAnnulation?: string;
+  /** Vrai si le produit était déjà lancé : le stock n'est pas réintégré. */
+  perte?: boolean;
+  /** Ce qui a réellement été retiré du stock à l'envoi (sert à réintégrer à l'identique). */
+  consommation?: IngredientRecette[];
+}
+
+export interface EvenementCommande {
+  a: string; // ISO
+  par: string; // Salle, Bar, Cuisine
+  action: string;
+}
+
+export interface Commande {
+  id: Id;
+  tableId: Id;
+  couverts: number;
+  ouverteA: string; // ISO
+  clotureeA?: string;
+  lignes: LigneCommande[];
+  historique: EvenementCommande[];
+}
+
+export const VAGUES: Record<Vague, string> = {
+  boisson: 'Boissons',
+  entree: 'Entrées',
+  plat: 'Plats',
+  dessert: 'Desserts',
 };

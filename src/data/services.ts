@@ -3,7 +3,6 @@
  * on écrit une autre implémentation de `Services` sans toucher aux composants.
  */
 import { ouvrirDB, type DB } from './db';
-import { dateDe, jourDe, lundiDe, ajouterJours } from './rules';
 import { creneauxDisponibles, normaliserTelephone, serviceDe, verifierDemande } from './reservations';
 import type {
   CreneauDispo,
@@ -23,11 +22,32 @@ import type {
   StatutReservation,
   VenteJour,
 } from './schemas';
+import { dateDe, jourDe, lundiDe, ajouterJours, vagueParDefaut } from './rules';
+import type { Article, Commande, IngredientRecette, LigneCommande, MotifPerte, MouvementStock, PosteProduction, TableSalle, Vague } from './schemas';
 import { OBJECTIFS_SEMAINE } from './seed';
+import { appliquerMouvement, arrondi3, type TxJournal } from './journal';
+import { MOTIF_COMPTAGE, MOTIFS_PERTE } from './schemas';
 
 export interface StockService {
   lister(): Promise<Produit[]>;
-  ajuster(id: Id, quantite: number): Promise<void>;
+  /** Fixe la quantité (écrase) : écrit un mouvement `ajustement`. */
+  ajuster(id: Id, quantite: number, maintenant?: Date): Promise<void>;
+  /** Comptage physique : ajuste au réel, date le comptage, renvoie l'écart avec le stock théorique. */
+  compter(produitId: Id, quantiteComptee: number, maintenant?: Date): Promise<ResultatComptage>;
+  /** Perte déclarée (casse, DLC, repas du personnel…) : mouvement `perte` négatif. */
+  declarerPerte(produitId: Id, quantite: number, motif: MotifPerte, maintenant?: Date): Promise<MouvementStock>;
+  /** Derniers mouvements d'un produit, du plus récent au plus ancien. */
+  mouvements(produitId: Id, limite?: number): Promise<MouvementStock[]>;
+  /** Tous les mouvements dont le jour est dans [debut, fin], du plus récent au plus ancien. */
+  mouvementsPeriode(debut: Jour, fin: Jour): Promise<MouvementStock[]>;
+}
+export interface ResultatComptage {
+  theorique: number;
+  compte: number;
+  /** compte − théorique (négatif = manque). */
+  ecart: number;
+  /** Écart valorisé au prix d'achat, € HT. */
+  ecartEuros: number;
 }
 export interface EquipeService {
   employes(): Promise<Employe[]>;
@@ -65,6 +85,52 @@ export interface ReservationsService {
   changerStatut(id: Id, statut: StatutReservation): Promise<void>;
   marquerVues(ids: Id[], maintenant?: Date): Promise<void>;
 }
+export interface CarteService {
+  articles(): Promise<Article[]>;
+  tables(): Promise<TableSalle[]>;
+}
+
+export interface NouvelleLigne {
+  articleId: Id;
+  quantite: number;
+  vague?: Vague;
+  note?: string;
+  allergie?: string;
+  options?: string;
+}
+export type ModifLigne = Partial<Pick<LigneCommande, 'quantite' | 'vague' | 'note' | 'allergie' | 'options'>>;
+
+/** Ticket d'un poste (bar ou cuisine) : les lignes d'une table qui concernent ce poste. */
+export interface TicketPoste {
+  commandeId: Id;
+  tableId: Id;
+  tableNom: string;
+  couverts: number;
+  depuis: string; // ISO : plus ancien envoi parmi les lignes du ticket
+  lignes: LigneCommande[];
+}
+
+export interface CommandeService {
+  ouvertes(): Promise<Commande[]>;
+  deTable(tableId: Id): Promise<Commande | undefined>;
+  /** Ouvre la commande d'une table ; si elle est déjà ouverte, la renvoie telle quelle. */
+  ouvrir(tableId: Id, couverts: number, maintenant?: Date): Promise<Commande>;
+  ajouterLigne(commandeId: Id, l: NouvelleLigne, maintenant?: Date): Promise<LigneCommande>;
+  modifierBrouillon(commandeId: Id, ligneId: Id, patch: ModifLigne): Promise<void>;
+  supprimerBrouillon(commandeId: Id, ligneId: Id): Promise<void>;
+  /** Envoie les lignes brouillon (toutes, ou d'une ou plusieurs vagues) et décrémente le stock. Renvoie le nombre de lignes envoyées. Idempotent. */
+  envoyer(commandeId: Id, vague?: Vague | Vague[], maintenant?: Date): Promise<number>;
+  /** Fait avancer une ligne : en-preparation, prete ou servie. */
+  avancer(commandeId: Id, ligneId: Id, vers: 'en-preparation' | 'prete' | 'servie', maintenant?: Date): Promise<void>;
+  /** Passe en servie toutes les lignes prêtes de la table (bar et cuisine). Renvoie le nombre de lignes servies. Idempotent. */
+  servirTout(commandeId: Id, maintenant?: Date): Promise<number>;
+  /** Annule une ligne. Motif obligatoire dès que la ligne est partie. */
+  annuler(commandeId: Id, ligneId: Id, motif: string, maintenant?: Date): Promise<void>;
+  /** Libère la table quand plus rien n'est en cours. */
+  cloturer(commandeId: Id, maintenant?: Date): Promise<void>;
+  ticketsPoste(poste: PosteProduction, maintenant?: Date): Promise<TicketPoste[]>;
+}
+
 export interface Services {
   stock: StockService;
   equipe: EquipeService;
@@ -72,6 +138,8 @@ export interface Services {
   haccp: HaccpService;
   ventes: VentesService;
   reservations: ReservationsService;
+  carte: CarteService;
+  commande: CommandeService;
 }
 
 // ─── Bus de changement : les écrans se rafraîchissent après chaque écriture, ───
@@ -119,12 +187,51 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         const all = await (await db()).getAll('produits');
         return all.sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
       },
-      async ajuster(id, quantite) {
+      async ajuster(id, quantite, maintenant = new Date()) {
+        if (!Number.isFinite(quantite)) throw new Error('Quantité invalide.');
         const d = await db();
-        const p = await d.get('produits', id);
+        const tx = d.transaction(['produits', 'mouvements'], 'readwrite');
+        const p = await tx.objectStore('produits').get(id);
         if (!p) throw new Error('Produit introuvable');
-        await d.put('produits', { ...p, quantite: Math.max(0, Math.round(quantite * 100) / 100) });
+        const cible = Math.max(0, Math.round(quantite * 100) / 100);
+        await appliquerMouvement(tx as unknown as TxJournal, { produitId: id, type: 'ajustement', delta: cible - p.quantite, date: maintenant, motif: 'Ajustement manuel' });
+        await tx.done;
         signaler();
+      },
+      async compter(produitId, quantiteComptee, maintenant = new Date()) {
+        if (!Number.isFinite(quantiteComptee) || quantiteComptee < 0) throw new Error('Entre une quantité positive ou nulle.');
+        const d = await db();
+        const tx = d.transaction(['produits', 'mouvements'], 'readwrite');
+        const p = await tx.objectStore('produits').get(produitId);
+        if (!p) throw new Error('Produit introuvable');
+        const compte = Math.round(quantiteComptee * 100) / 100;
+        const m = await appliquerMouvement(tx as unknown as TxJournal, { produitId, type: 'ajustement', delta: compte - p.quantite, date: maintenant, motif: MOTIF_COMPTAGE, majProduit: { compteLe: maintenant.toISOString() } });
+        await tx.done;
+        signaler();
+        return { theorique: m.avant, compte: m.apres, ecart: m.quantite, ecartEuros: Math.round(m.quantite * p.prixAchat * 100) / 100 };
+      },
+      async declarerPerte(produitId, quantite, motif, maintenant = new Date()) {
+        if (!Number.isFinite(quantite) || quantite <= 0) throw new Error('Entre une quantité supérieure à 0.');
+        if (!(motif in MOTIFS_PERTE)) throw new Error('Motif de perte inconnu.');
+        const d = await db();
+        const tx = d.transaction(['produits', 'mouvements'], 'readwrite');
+        const m = await appliquerMouvement(tx as unknown as TxJournal, { produitId, type: 'perte', delta: -quantite, date: maintenant, motif: MOTIFS_PERTE[motif], categoriePerte: motif, perdu: arrondi3(quantite) });
+        await tx.done;
+        signaler();
+        return m;
+      },
+      async mouvements(produitId, limite = 20) {
+        const m = await (await db()).getAllFromIndex('mouvements', 'produitId', produitId);
+        return m.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)).slice(0, limite);
+      },
+      async mouvementsPeriode(debut, fin) {
+        const m = await (await db()).getAll('mouvements');
+        return m
+          .filter((x) => {
+            const j = jourDe(new Date(x.date));
+            return j >= debut && j <= fin;
+          })
+          .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
       },
     },
     equipe: {
@@ -172,14 +279,14 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
       },
       async valider(id, lignes, recuPar, maintenant = new Date()) {
         const d = await db();
-        const tx = d.transaction(['livraisons', 'produits'], 'readwrite');
+        const tx = d.transaction(['livraisons', 'produits', 'mouvements'], 'readwrite');
         const l = await tx.objectStore('livraisons').get(id);
         if (!l) throw new Error('Livraison introuvable');
         if (l.statut === 'controlee') throw new Error('Livraison déjà contrôlée');
         for (const ligne of lignes) {
           if (!ligne.conforme || !ligne.recu) continue;
-          const p = await tx.objectStore('produits').get(ligne.produitId);
-          if (p) await tx.objectStore('produits').put({ ...p, quantite: Math.round((p.quantite + ligne.recu) * 100) / 100 });
+          if (!(await tx.objectStore('produits').get(ligne.produitId))) continue;
+          await appliquerMouvement(tx as unknown as TxJournal, { produitId: ligne.produitId, type: 'livraison', delta: ligne.recu, date: maintenant, motif: `Livraison ${l.fournisseur}`, refId: l.id });
         }
         await tx.objectStore('livraisons').put({ ...l, lignes, recuPar, statut: 'controlee', controleeA: maintenant.toISOString() });
         await tx.done;
@@ -296,6 +403,250 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         await tx.done;
         signaler();
       },
+    },
+    carte: {
+      async articles() {
+        return (await db()).getAll('articles');
+      },
+      async tables() {
+        const t = await (await db()).getAll('tables');
+        return t.sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { numeric: true }));
+      },
+    },
+    commande: commandeLocale(db),
+  };
+}
+
+const nouvelId = (prefixe: string) => `${prefixe}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+const ACTIVES = ['brouillon', 'envoyee', 'en-preparation', 'prete'];
+const SUITE_AUTORISEE = { 'en-preparation': ['envoyee'], prete: ['envoyee', 'en-preparation'], servie: ['prete'] } as const;
+/** Une ligne annulée reste visible quelques minutes sur l'écran de production, barrée. */
+const VISIBILITE_ANNULEE_MS = 10 * 60_000;
+
+function commandeLocale(db: () => Promise<DB>): CommandeService {
+  /** Charge une commande ouverte, applique `fn`, l'enregistre : le tout dans une transaction. */
+  async function muter<T>(commandeId: Id, fn: (c: Commande) => T): Promise<T> {
+    const d = await db();
+    const tx = d.transaction('commandes', 'readwrite');
+    const c = await tx.store.get(commandeId);
+    if (!c) throw new Error('Commande introuvable');
+    if (c.clotureeA) throw new Error('Commande déjà clôturée');
+    const r = fn(c);
+    await tx.store.put(c);
+    await tx.done;
+    signaler();
+    return r;
+  }
+  const ligneDe = (c: Commande, id: Id) => {
+    const l = c.lignes.find((x) => x.id === id);
+    if (!l) throw new Error('Ligne introuvable');
+    return l;
+  };
+  const trace = (c: Commande, par: string, action: string, maintenant: Date) => c.historique.push({ a: maintenant.toISOString(), par, action });
+  const nettoyer = (t?: string) => t?.trim() || undefined;
+
+  return {
+    async ouvertes() {
+      return (await (await db()).getAll('commandes')).filter((c) => !c.clotureeA);
+    },
+    async deTable(tableId) {
+      return (await (await db()).getAll('commandes')).find((c) => c.tableId === tableId && !c.clotureeA);
+    },
+    async ouvrir(tableId, couverts, maintenant = new Date()) {
+      const d = await db();
+      const tx = d.transaction(['commandes', 'tables'], 'readwrite');
+      if (!(await tx.objectStore('tables').get(tableId))) throw new Error('Table introuvable');
+      const existante = (await tx.objectStore('commandes').getAll()).find((c) => c.tableId === tableId && !c.clotureeA);
+      if (existante) {
+        await tx.done;
+        return existante;
+      }
+      if (!Number.isFinite(couverts) || couverts < 1) throw new Error('Indique au moins un couvert.');
+      const c: Commande = {
+        id: nouvelId('cmd'),
+        tableId,
+        couverts: Math.round(couverts),
+        ouverteA: maintenant.toISOString(),
+        lignes: [],
+        historique: [{ a: maintenant.toISOString(), par: 'Salle', action: `Table ouverte, ${Math.round(couverts)} couverts` }],
+      };
+      await tx.objectStore('commandes').put(c);
+      await tx.done;
+      signaler();
+      return c;
+    },
+    async ajouterLigne(commandeId, l, maintenant = new Date()) {
+      if (!Number.isFinite(l.quantite) || l.quantite < 1) throw new Error('Quantité invalide.');
+      const d = await db();
+      const art = await d.get('articles', l.articleId);
+      if (!art) throw new Error('Article introuvable');
+      if (art.options && !l.options) throw new Error(`Choisis : ${art.options.libelle.toLocaleLowerCase('fr')}.`);
+      const note = nettoyer(l.note);
+      const allergie = nettoyer(l.allergie);
+      const ligne: LigneCommande = {
+        id: nouvelId('l'),
+        articleId: art.id,
+        nom: art.nom,
+        prix: art.prix,
+        quantite: Math.round(l.quantite),
+        poste: art.poste,
+        vague: l.vague ?? vagueParDefaut(art.categorie),
+        statut: 'brouillon',
+        creeeA: maintenant.toISOString(),
+        ...(note && { note }),
+        ...(allergie && { allergie }),
+        ...(l.options && { options: l.options }),
+      };
+      await muter(commandeId, (c) => c.lignes.push(ligne));
+      return ligne;
+    },
+    async modifierBrouillon(commandeId, ligneId, patch) {
+      await muter(commandeId, (c) => {
+        const l = ligneDe(c, ligneId);
+        if (l.statut !== 'brouillon') throw new Error('Seul un brouillon peut être modifié.');
+        if (patch.quantite !== undefined) {
+          if (!Number.isFinite(patch.quantite) || patch.quantite < 1) throw new Error('Quantité invalide.');
+          l.quantite = Math.round(patch.quantite);
+        }
+        if (patch.vague) l.vague = patch.vague;
+        if ('note' in patch) l.note = nettoyer(patch.note);
+        if ('allergie' in patch) l.allergie = nettoyer(patch.allergie);
+        if ('options' in patch) l.options = patch.options;
+      });
+    },
+    async supprimerBrouillon(commandeId, ligneId) {
+      await muter(commandeId, (c) => {
+        const l = ligneDe(c, ligneId);
+        if (l.statut !== 'brouillon') throw new Error('Seul un brouillon peut être supprimé : annule la ligne avec un motif.');
+        c.lignes = c.lignes.filter((x) => x.id !== ligneId);
+      });
+    },
+    async envoyer(commandeId, vague, maintenant = new Date()) {
+      const d = await db();
+      // Une seule transaction : lignes et stock avancent ensemble, ou pas du tout.
+      const tx = d.transaction(['commandes', 'produits', 'articles', 'mouvements'], 'readwrite');
+      const c = await tx.objectStore('commandes').get(commandeId);
+      if (!c) throw new Error('Commande introuvable');
+      if (c.clotureeA) throw new Error('Commande déjà clôturée');
+      const vagues = vague === undefined ? undefined : Array.isArray(vague) ? vague : [vague];
+      // Seules les lignes encore en brouillon partent : un second appel (double tap) n'a rien à faire.
+      const aEnvoyer = c.lignes.filter((l) => l.statut === 'brouillon' && (!vagues || vagues.includes(l.vague)));
+      if (aEnvoyer.length === 0) {
+        await tx.done;
+        return 0;
+      }
+      for (const l of aEnvoyer) {
+        const art = await tx.objectStore('articles').get(l.articleId);
+        const consommation: IngredientRecette[] = [];
+        for (const ing of art?.recette ?? []) {
+          if (!(await tx.objectStore('produits').get(ing.produitId))) continue;
+          // appliquerMouvement ramène le retrait à ce que le stock permet (jamais sous 0).
+          const m = await appliquerMouvement(tx as unknown as TxJournal, { produitId: ing.produitId, type: 'vente', delta: -arrondi3(ing.quantite * l.quantite), date: maintenant, motif: `Vente : ${l.quantite} ${l.nom}`, refId: l.id });
+          consommation.push({ produitId: ing.produitId, quantite: Math.abs(m.quantite) });
+        }
+        l.statut = 'envoyee';
+        l.envoyeeA = maintenant.toISOString();
+        l.consommation = consommation;
+      }
+      trace(c, 'Salle', `Envoi de ${aEnvoyer.length} ligne${aEnvoyer.length > 1 ? 's' : ''} (${aEnvoyer.map((l) => `${l.quantite} ${l.nom}`).join(', ')})`, maintenant);
+      await tx.objectStore('commandes').put(c);
+      await tx.done;
+      signaler();
+      return aEnvoyer.length;
+    },
+    async avancer(commandeId, ligneId, vers, maintenant = new Date()) {
+      await muter(commandeId, (c) => {
+        const l = ligneDe(c, ligneId);
+        if (!(SUITE_AUTORISEE[vers] as readonly string[]).includes(l.statut)) throw new Error('Cette ligne ne peut pas passer à cet état.');
+        const iso = maintenant.toISOString();
+        l.statut = vers;
+        if (vers === 'en-preparation') l.priseEnChargeA = iso;
+        if (vers === 'prete') l.preteA = iso;
+        if (vers === 'servie') l.servieA = iso;
+        const par = vers === 'servie' ? 'Salle' : l.poste === 'bar' ? 'Bar' : 'Cuisine';
+        const verbe = { 'en-preparation': 'prend en charge', prete: 'a terminé', servie: 'a servi' }[vers];
+        trace(c, par, `${verbe} : ${l.quantite} ${l.nom}`, maintenant);
+      });
+    },
+    async servirTout(commandeId, maintenant = new Date()) {
+      let servies = 0;
+      await muter(commandeId, (c) => {
+        const pretes = c.lignes.filter((l) => l.statut === 'prete');
+        if (pretes.length === 0) return;
+        const iso = maintenant.toISOString();
+        for (const l of pretes) {
+          l.statut = 'servie';
+          l.servieA = iso;
+        }
+        servies = pretes.length;
+        trace(c, 'Salle', `a tout servi : ${pretes.map((l) => `${l.quantite} ${l.nom}`).join(', ')}`, maintenant);
+      });
+      return servies;
+    },
+    async annuler(commandeId, ligneId, motif, maintenant = new Date()) {
+      const d = await db();
+      const tx = d.transaction(['commandes', 'produits', 'mouvements'], 'readwrite');
+      const c = await tx.objectStore('commandes').get(commandeId);
+      if (!c) throw new Error('Commande introuvable');
+      const l = ligneDe(c, ligneId);
+      if (l.statut === 'brouillon') {
+        c.lignes = c.lignes.filter((x) => x.id !== ligneId); // jamais parti : aucun impact stock
+      } else if (l.statut === 'envoyee' || l.statut === 'en-preparation' || l.statut === 'prete') {
+        const raison = motif.trim();
+        if (!raison) throw new Error("Le motif d'annulation est obligatoire.");
+        l.perte = l.statut !== 'envoyee';
+        for (const ing of l.consommation ?? []) {
+          if (ing.quantite <= 0) continue;
+          if (!l.perte) {
+            // Pas encore préparée : on remet exactement ce qui avait été retiré.
+            await appliquerMouvement(tx as unknown as TxJournal, { produitId: ing.produitId, type: 'annulation', delta: ing.quantite, date: maintenant, motif: `Annulation : ${raison}`, refId: l.id });
+          } else {
+            // Déjà préparée : le stock a été retiré à l'envoi, on ne le retire pas une seconde fois.
+            // On trace la perte par un mouvement de quantité 0 qui porte la quantité perdue.
+            await appliquerMouvement(tx as unknown as TxJournal, { produitId: ing.produitId, type: 'perte', delta: 0, date: maintenant, motif: `Annulation après préparation : ${raison}`, refId: l.id, categoriePerte: 'annulation', perdu: ing.quantite });
+          }
+        }
+        l.statut = 'annulee';
+        l.annuleeA = maintenant.toISOString();
+        l.motifAnnulation = raison;
+        trace(c, 'Salle', `Annulation : ${l.quantite} ${l.nom} (${raison}), ${l.perte ? 'perte, stock non réintégré' : 'stock réintégré'}`, maintenant);
+      } else {
+        throw new Error('Cette ligne ne peut plus être annulée.');
+      }
+      await tx.objectStore('commandes').put(c);
+      await tx.done;
+      signaler();
+    },
+    async cloturer(commandeId, maintenant = new Date()) {
+      await muter(commandeId, (c) => {
+        if (c.lignes.some((l) => ACTIVES.includes(l.statut))) throw new Error('Il reste des lignes en cours sur cette table.');
+        c.clotureeA = maintenant.toISOString();
+        trace(c, 'Salle', 'Table libérée', maintenant);
+      });
+    },
+    async ticketsPoste(poste, maintenant = new Date()) {
+      const d = await db();
+      const [commandes, tables] = await Promise.all([d.getAll('commandes'), d.getAll('tables')]);
+      const tickets: TicketPoste[] = [];
+      for (const c of commandes) {
+        if (c.clotureeA) continue;
+        const lignes = c.lignes.filter((l) => {
+          if (l.poste !== poste) return false;
+          if (l.statut === 'envoyee' || l.statut === 'en-preparation' || l.statut === 'prete') return true;
+          return l.statut === 'annulee' && !!l.envoyeeA && !!l.annuleeA && maintenant.getTime() - new Date(l.annuleeA).getTime() < VISIBILITE_ANNULEE_MS;
+        });
+        if (lignes.length === 0) continue;
+        const envois = lignes.map((l) => l.envoyeeA).filter((x): x is string => !!x).sort();
+        tickets.push({
+          commandeId: c.id,
+          tableId: c.tableId,
+          tableNom: tables.find((t) => t.id === c.tableId)?.nom ?? c.tableId,
+          couverts: c.couverts,
+          depuis: envois[0] ?? c.ouverteA,
+          lignes: lignes.sort((a, b) => (a.envoyeeA ?? '').localeCompare(b.envoyeeA ?? '')),
+        });
+      }
+      return tickets.sort((a, b) => a.depuis.localeCompare(b.depuis));
     },
   };
 }

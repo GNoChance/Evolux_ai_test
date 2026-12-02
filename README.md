@@ -21,7 +21,7 @@ npm run icons      # regenerate the PWA icons from the monogram
 | `src/design/` | UI components that mirror the Figma (Bouton, Badge, Ligne, Segmente, Feuille…) |
 | `src/pwa/` | `usePWAInstall`, `usePWAUpdate`, toasts (notifications sobres) |
 | `src/data/` | TS schemas, business rules (`rules.ts`), IndexedDB, services, demo data (`seed.ts`) |
-| `src/features/` | Accueil, Stock, Réception, Planning, Réservations, HACCP, Chiffres, and the public booking module `/reserver` |
+| `src/features/` | Accueil, Service (order taking: tables, bar, kitchen), Stock, Réception, Planning, Réservations, HACCP, Chiffres, and the public booking module `/reserver` |
 | `public/` | `widget.js` (embed script for the booking module) and `demo-resto/` (fake restaurant site for the demo) |
 | `src/app/` | Layout (white sidebar from 900 px, top bar and bottom bar on phone) and local session (`session.ts`) |
 
@@ -80,3 +80,10 @@ Versioned in `.claude/` and shared by the team. After pulling changes to it, res
 | `/brainstorm` | Product idea debate: `lead-tech-idees` proposes, `avocat-du-diable` critiques, top 3. |
 | `sonnet-dev` · `opus-expert` · `haiku-rapide` | Build code · hard bugs and architecture · small well-scoped tasks. |
 | `fable-createur` | UI copy, error messages, invented demo data, demo pages. |
+## Livrables mission
+
+Documents de la mission Evolux.AI « Prise de commande et stocks » (dossier `docs/`) :
+
+- [`docs/parcours-commande.md`](docs/parcours-commande.md) : parcours de prise de commande, écran par écran, statuts et liaison avec les stocks.
+- [`docs/stocks.md`](docs/stocks.md) : journal des mouvements, comptage et pertes, alertes, coût matière, commande suggérée.
+- [`docs/schema-salle-bar-cuisine-stocks.md`](docs/schema-salle-bar-cuisine-stocks.md) : schéma global (flowchart et diagramme de séquence).

@@ -5,7 +5,7 @@
  */
 import { ajouterJours, dateDe, jourDe, lundiDe } from './rules';
 import { creneauxDuService, SERVICES } from './reservations';
-import type { Creneau, Employe, Livraison, PointControle, Pointage, Produit, Releve, Reservation, VenteJour } from './schemas';
+import type { Article, Creneau, Employe, Livraison, PointControle, Pointage, PosteProduction, Produit, Releve, Reservation, TableSalle, VenteJour } from './schemas';
 
 export const ETABLISSEMENT = { nom: 'Le Comptoir', initiales: 'LC' };
 
@@ -14,19 +14,19 @@ export function genererDemo(maintenant: Date) {
   const j = (n: number) => ajouterJours(auj, n);
 
   const produits: Produit[] = [
-    { id: 'p-creme', nom: 'Crème liquide 35 %', zone: 'chambre-froide', unite: 'L', quantite: 1, seuil: 3, prixAchat: 4.2, dlc: j(6) },
-    { id: 'p-beurre', nom: 'Beurre doux', zone: 'chambre-froide', unite: 'kg', quantite: 0.5, seuil: 2, prixAchat: 9.8, dlc: j(20) },
-    { id: 'p-boeuf', nom: 'Filet de bœuf', zone: 'chambre-froide', unite: 'kg', quantite: 4.2, seuil: 2, prixAchat: 38, dlc: j(3) },
-    { id: 'p-saumon', nom: 'Saumon frais', zone: 'chambre-froide', unite: 'kg', quantite: 3, seuil: 1.5, prixAchat: 24, dlc: j(1) },
-    { id: 'p-mozza', nom: 'Mozzarella di bufala', zone: 'chambre-froide', unite: 'pièce', quantite: 24, seuil: 10, prixAchat: 1.9, dlc: j(7) },
-    { id: 'p-oeufs', nom: 'Œufs plein air', zone: 'chambre-froide', unite: 'pièce', quantite: 90, seuil: 60, prixAchat: 0.32, dlc: j(14) },
-    { id: 'p-farine', nom: 'Farine T55', zone: 'sec', unite: 'kg', quantite: 18, seuil: 10, prixAchat: 0.9 },
-    { id: 'p-huile', nom: 'Huile d\'olive', zone: 'sec', unite: 'L', quantite: 6, seuil: 5, prixAchat: 8.5 },
-    { id: 'p-riz', nom: 'Riz arborio', zone: 'sec', unite: 'kg', quantite: 3, seuil: 4, prixAchat: 3.4 },
-    { id: 'p-frites', nom: 'Frites 9 mm', zone: 'surgele', unite: 'kg', quantite: 22, seuil: 10, prixAchat: 2.1 },
-    { id: 'p-glace', nom: 'Glace vanille', zone: 'surgele', unite: 'L', quantite: 5, seuil: 3, prixAchat: 6.4 },
-    { id: 'p-eau', nom: 'Eau pétillante 1 L', zone: 'boissons', unite: 'pièce', quantite: 36, seuil: 24, prixAchat: 0.7 },
-    { id: 'p-vin', nom: 'Côtes-du-Rhône rouge', zone: 'boissons', unite: 'pièce', quantite: 14, seuil: 12, prixAchat: 7.5 },
+    { id: 'p-creme', nom: 'Crème liquide 35 %', zone: 'chambre-froide', unite: 'L', quantite: 1, seuil: 3, prixAchat: 4.2, dlc: j(6), fournisseur: 'Primeur du marché' },
+    { id: 'p-beurre', nom: 'Beurre doux', zone: 'chambre-froide', unite: 'kg', quantite: 0.5, seuil: 2, prixAchat: 9.8, dlc: j(20), fournisseur: 'Primeur du marché' },
+    { id: 'p-boeuf', nom: 'Filet de bœuf', zone: 'chambre-froide', unite: 'kg', quantite: 4.2, seuil: 2, prixAchat: 38, dlc: j(3), fournisseur: 'Maison Delorme (viandes)' },
+    { id: 'p-saumon', nom: 'Saumon frais', zone: 'chambre-froide', unite: 'kg', quantite: 3, seuil: 1.5, prixAchat: 24, dlc: j(1), fournisseur: 'Marée du port' },
+    { id: 'p-mozza', nom: 'Mozzarella di bufala', zone: 'chambre-froide', unite: 'pièce', quantite: 24, seuil: 10, prixAchat: 1.9, dlc: j(7), fournisseur: 'Primeur du marché' },
+    { id: 'p-oeufs', nom: 'Œufs plein air', zone: 'chambre-froide', unite: 'pièce', quantite: 90, seuil: 60, prixAchat: 0.32, dlc: j(14), fournisseur: 'Primeur du marché' },
+    { id: 'p-farine', nom: 'Farine T55', zone: 'sec', unite: 'kg', quantite: 18, seuil: 10, prixAchat: 0.9, fournisseur: 'Épicerie fine' },
+    { id: 'p-huile', nom: 'Huile d\'olive', zone: 'sec', unite: 'L', quantite: 6, seuil: 5, prixAchat: 8.5, fournisseur: 'Épicerie fine' },
+    { id: 'p-riz', nom: 'Riz arborio', zone: 'sec', unite: 'kg', quantite: 3, seuil: 4, prixAchat: 3.4, fournisseur: 'Épicerie fine' },
+    { id: 'p-frites', nom: 'Frites 9 mm', zone: 'surgele', unite: 'kg', quantite: 22, seuil: 10, prixAchat: 2.1, fournisseur: 'Froid express' },
+    { id: 'p-glace', nom: 'Glace vanille', zone: 'surgele', unite: 'L', quantite: 5, seuil: 3, prixAchat: 6.4, fournisseur: 'Froid express' },
+    { id: 'p-eau', nom: 'Eau pétillante 1 L', zone: 'boissons', unite: 'pièce', quantite: 36, seuil: 24, prixAchat: 0.7, fournisseur: 'Cave & boissons' },
+    { id: 'p-vin', nom: 'Côtes-du-Rhône rouge', zone: 'boissons', unite: 'pièce', quantite: 14, seuil: 12, prixAchat: 7.5, fournisseur: 'Cave & boissons' },
   ];
 
   const employes: Employe[] = [
@@ -203,4 +203,37 @@ export function genererReservations(maintenant: Date): Reservation[] {
     }
   }
   return reservations;
+}
+
+// ─── Carte et plan de salle ───
+/** Poste de production hérité de la catégorie (surchargeable article par article). */
+export const POSTE_PAR_CATEGORIE: Record<string, PosteProduction> = { Entrées: 'cuisine', Plats: 'cuisine', Desserts: 'cuisine', Boissons: 'bar' };
+export const CATEGORIES = ['Entrées', 'Plats', 'Desserts', 'Boissons'];
+
+const CUISSON = { libelle: 'Cuisson', choix: ['Bleu', 'Saignant', 'À point', 'Bien cuit'] };
+
+function article(id: string, nom: string, categorie: string, prix: number, recette: Article['recette'], extra: Partial<Article> = {}): Article {
+  return { id, nom, categorie, prix, poste: POSTE_PAR_CATEGORIE[categorie] ?? 'cuisine', recette, tva: 0.1, ...extra };
+}
+
+export function genererCarte(): Article[] {
+  return [
+    article('a-mozza', 'Mozzarella di bufala', 'Entrées', 9.5, [{ produitId: 'p-mozza', quantite: 1 }, { produitId: 'p-huile', quantite: 0.02 }], { allergenes: ['lait'] }),
+    article('a-cocotte', 'Œufs cocotte à la crème', 'Entrées', 8.5, [{ produitId: 'p-oeufs', quantite: 2 }, { produitId: 'p-creme', quantite: 0.05 }], { allergenes: ['œufs', 'lait'] }),
+    article('a-tartare', 'Tartare de bœuf, frites', 'Plats', 19.5, [{ produitId: 'p-boeuf', quantite: 0.18 }, { produitId: 'p-oeufs', quantite: 1 }, { produitId: 'p-frites', quantite: 0.2 }], { allergenes: ['œufs'] }),
+    article('a-filet', 'Filet de bœuf, frites', 'Plats', 27, [{ produitId: 'p-boeuf', quantite: 0.2 }, { produitId: 'p-frites', quantite: 0.2 }, { produitId: 'p-beurre', quantite: 0.02 }], { options: CUISSON, allergenes: ['lait'] }),
+    article('a-saumon', 'Pavé de saumon, beurre blanc', 'Plats', 22, [{ produitId: 'p-saumon', quantite: 0.18 }, { produitId: 'p-beurre', quantite: 0.03 }, { produitId: 'p-creme', quantite: 0.03 }], { options: { libelle: 'Cuisson', choix: ['Mi-cuit', 'Bien cuit'] }, allergenes: ['poisson', 'lait'] }),
+    article('a-risotto', 'Risotto crémeux', 'Plats', 17, [{ produitId: 'p-riz', quantite: 0.08 }, { produitId: 'p-creme', quantite: 0.05 }, { produitId: 'p-beurre', quantite: 0.02 }], { allergenes: ['lait'] }),
+    article('a-omelette', 'Omelette au beurre', 'Plats', 12, [{ produitId: 'p-oeufs', quantite: 3 }, { produitId: 'p-beurre', quantite: 0.02 }], { allergenes: ['œufs', 'lait'] }),
+    article('a-glace', 'Coupe glace vanille', 'Desserts', 7, [{ produitId: 'p-glace', quantite: 0.15 }], { allergenes: ['lait'] }),
+    article('a-crepe', 'Crêpe au beurre', 'Desserts', 7.5, [{ produitId: 'p-farine', quantite: 0.06 }, { produitId: 'p-oeufs', quantite: 1 }, { produitId: 'p-beurre', quantite: 0.02 }], { allergenes: ['gluten', 'œufs', 'lait'] }),
+    article('a-eau', 'Eau pétillante 1 L', 'Boissons', 5, [{ produitId: 'p-eau', quantite: 1 }]),
+    article('a-verre', 'Verre de Côtes-du-Rhône', 'Boissons', 5.5, [{ produitId: 'p-vin', quantite: 0.2 }], { tva: 0.2 }),
+    article('a-bouteille', 'Bouteille de Côtes-du-Rhône', 'Boissons', 26, [{ produitId: 'p-vin', quantite: 1 }], { tva: 0.2 }),
+  ];
+}
+
+export function genererTables(): TableSalle[] {
+  const places = [2, 2, 4, 4, 4, 6, 2, 8];
+  return places.map((p, i) => ({ id: `t-${i + 1}`, nom: `Table ${i + 1}`, places: p }));
 }
