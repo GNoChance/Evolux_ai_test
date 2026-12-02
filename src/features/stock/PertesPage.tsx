@@ -15,7 +15,9 @@ export function PertesPage() {
   const debut = ajouterJours(auj, -(JOURS - 1));
   const { data } = useData(async () => ({ mouvements: await services.stock.mouvementsPeriode(debut, auj), produits: await services.stock.lister() }), [debut, auj]);
   const synthese = useMemo(() => (data ? syntheseDesPertes(data.mouvements, data.produits, debut, auj) : null), [data, debut, auj]);
-  const max = Math.max(1, ...(synthese?.lignes.map((l) => l.euros) ?? []));
+  const max = Math.max(1, ...(synthese?.lignes.map((l) => l.euros) ?? []), synthese?.ecart.euros ?? 0);
+  const ecart = synthese?.ecart;
+  const aucune = !!synthese && synthese.lignes.length === 0 && ecart?.nb === 0;
 
   return (
     <div className="space-y-6">
@@ -23,7 +25,7 @@ export function PertesPage() {
       <SousOngletsStock />
 
       {!synthese && <Squelette className="h-40" />}
-      {synthese && synthese.lignes.length === 0 && <Vide icone={<CircleCheck className="size-8" />} titre="Aucune perte" texte={`Rien de déclaré sur les ${JOURS} derniers jours.`} />}
+      {aucune && <Vide icone={<CircleCheck className="size-8" />} titre="Aucune perte" texte={`Rien de déclaré sur les ${JOURS} derniers jours.`} />}
 
       {synthese && synthese.lignes.length > 0 && (
         <Carte className="divide-y divide-line">
@@ -39,6 +41,19 @@ export function PertesPage() {
               </p>
             </div>
           ))}
+        </Carte>
+      )}
+
+      {ecart && ecart.nb > 0 && (
+        <Carte className="space-y-2 px-4 py-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="font-medium">Écart d'inventaire (non expliqué)</p>
+            <p className="tabular font-semibold">{prix(ecart.euros)} HT</p>
+          </div>
+          <Progression valeur={ecart.euros / max} ton="brique" label="Part de l'écart d'inventaire" />
+          <p className="text-sm text-muted">
+            {ecart.nb} {ecart.nb > 1 ? 'comptages' : 'comptage'} sous le stock théorique · {Object.entries(ecart.quantites).map(([u, q]) => `${nombre(q)} ${u}`).join(' + ')}. Distinct des pertes déclarées, hors du total ci-dessus.
+          </p>
         </Carte>
       )}
 

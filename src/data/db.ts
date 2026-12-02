@@ -65,6 +65,7 @@ async function amorcer(db: DB) {
   await completerVentes(db);
   await completerCommande(db);
   await completerStock(db);
+  await completerTva(db);
 }
 
 async function premierAmorcage(db: DB) {
@@ -141,5 +142,17 @@ async function completerStock(db: DB) {
     });
   }
   await tx.objectStore('meta').put({ cle: 'stock-v1', valeur: maintenant });
+  await tx.done;
+}
+
+/** Bases créées avant la TVA par article : on applique le taux du seed par id (20 % pour l'alcool, 10 % sinon). */
+async function completerTva(db: DB) {
+  if (await db.get('meta', 'tva-v1')) return;
+  const tx = db.transaction(['articles', 'meta'], 'readwrite');
+  const seed = new Map(genererCarte().map((a) => [a.id, a.tva]));
+  for (const a of await tx.objectStore('articles').getAll()) {
+    if (a.tva === undefined) await tx.objectStore('articles').put({ ...a, tva: seed.get(a.id) ?? 0.1 });
+  }
+  await tx.objectStore('meta').put({ cle: 'tva-v1', valeur: new Date().toISOString() });
   await tx.done;
 }

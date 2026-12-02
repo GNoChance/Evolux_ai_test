@@ -53,6 +53,11 @@ describe('coût matière et marge', () => {
   it('coût = Σ quantité × prix d\'achat', () => {
     expect(coutMatiere(plat(20, [{ produitId: 'a', quantite: 0.2 }, { produitId: 'b', quantite: 3 }]), produits)).toBe(3.5);
   });
+  it('boissons alcoolisées : prix HT sur TVA 20 %', () => {
+    const m = margePlat({ ...plat(24, [{ produitId: 'a', quantite: 0.2 }]), tva: 0.2 }, produits); // HT 20, coût 2
+    expect(m.prixHT).toBe(20);
+    expect(margePlat(plat(24, [{ produitId: 'a', quantite: 0.2 }]), produits).prixHT).toBe(21.82); // défaut 10 %
+  });
   it('marge et ratio sur le prix HT (TVA 10 %)', () => {
     const m = margePlat(plat(22, [{ produitId: 'a', quantite: 0.2 }]), produits); // HT 20, coût 2
     expect(m.prixHT).toBe(20);
@@ -128,5 +133,25 @@ describe('synthèse des pertes', () => {
     expect(s.lignes[0]!.quantites).toEqual({ kg: 1, pièce: 2 });
     expect(s.lignes[1]!.quantites).toEqual({ kg: 0.2 });
     expect(s.total).toBe(13);
+    expect(s.ecart).toEqual({ euros: 0, nb: 0, quantites: {} });
+  });
+
+  it('écarts de comptage négatifs à part, hors total ; surplus et ajustements manuels ignorés', () => {
+    const s = syntheseDesPertes(
+      [
+        mv({ categoriePerte: 'casse', quantite: -1 }),
+        mv({ type: 'ajustement', motif: 'Comptage', quantite: -0.5 }),
+        mv({ type: 'ajustement', motif: 'Comptage', produitId: 'b', quantite: -2, coutUnitaire: 0.5 }),
+        mv({ type: 'ajustement', motif: 'Comptage', quantite: 3 }), // surplus
+        mv({ type: 'ajustement', motif: 'Ajustement manuel', quantite: -4 }),
+        mv({ type: 'ajustement', motif: 'Comptage', quantite: -1, date: new Date(2026, 10, 1, 10).toISOString() }), // hors période
+      ],
+      produits,
+      '2026-11-06',
+      '2026-11-12',
+    );
+    expect(s.ecart).toEqual({ euros: 6, nb: 2, quantites: { kg: 0.5, pièce: 2 } });
+    expect(s.total).toBe(10);
+    expect(s.lignes).toHaveLength(1);
   });
 });

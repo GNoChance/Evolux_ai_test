@@ -172,7 +172,7 @@ export const CATEGORIES = ['Entrées', 'Plats', 'Desserts', 'Boissons'];
 const CUISSON = { libelle: 'Cuisson', choix: ['Bleu', 'Saignant', 'À point', 'Bien cuit'] };
 
 function article(id: string, nom: string, categorie: string, prix: number, recette: Article['recette'], extra: Partial<Article> = {}): Article {
-  return { id, nom, categorie, prix, poste: POSTE_PAR_CATEGORIE[categorie] ?? 'cuisine', recette, ...extra };
+  return { id, nom, categorie, prix, poste: POSTE_PAR_CATEGORIE[categorie] ?? 'cuisine', recette, tva: 0.1, ...extra };
 }
 
 export function genererCarte(): Article[] {
@@ -187,8 +187,8 @@ export function genererCarte(): Article[] {
     article('a-glace', 'Coupe glace vanille', 'Desserts', 7, [{ produitId: 'p-glace', quantite: 0.15 }], { allergenes: ['lait'] }),
     article('a-crepe', 'Crêpe au beurre', 'Desserts', 7.5, [{ produitId: 'p-farine', quantite: 0.06 }, { produitId: 'p-oeufs', quantite: 1 }, { produitId: 'p-beurre', quantite: 0.02 }], { allergenes: ['gluten', 'œufs', 'lait'] }),
     article('a-eau', 'Eau pétillante 1 L', 'Boissons', 5, [{ produitId: 'p-eau', quantite: 1 }]),
-    article('a-verre', 'Verre de Côtes-du-Rhône', 'Boissons', 5.5, [{ produitId: 'p-vin', quantite: 0.2 }]),
-    article('a-bouteille', 'Bouteille de Côtes-du-Rhône', 'Boissons', 26, [{ produitId: 'p-vin', quantite: 1 }]),
+    article('a-verre', 'Verre de Côtes-du-Rhône', 'Boissons', 5.5, [{ produitId: 'p-vin', quantite: 0.2 }], { tva: 0.2 }),
+    article('a-bouteille', 'Bouteille de Côtes-du-Rhône', 'Boissons', 26, [{ produitId: 'p-vin', quantite: 1 }], { tva: 0.2 }),
   ];
 }
 

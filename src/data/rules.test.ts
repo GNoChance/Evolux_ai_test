@@ -3,7 +3,7 @@ import type { Creneau, Pointage, PointControle, Releve } from './schemas';
 import {
   ajouterJours, dureeMinutes, etatControle, joursAvantDlc, jourDe, jourSaisissable, lundiDe,
   niveauStock, remplissage, statutPresence,
-  consommationLigne, disponibilite, portionsPossibles, statutCommande, suggestionVente, totalCommande, vagueParDefaut,
+  consommationLigne, disponibilite, libelleEnvoi, portionsPossibles, statutCommande, suggestionVente, totalCommande, trierCategories, vagueParDefaut, vaguesPremierEnvoi,
 } from './rules';
 
 describe('jourDe / ajouterJours', () => {
@@ -223,5 +223,24 @@ describe('statut de commande dérivé', () => {
     expect(vagueParDefaut('Boissons')).toBe('boisson');
     expect(vagueParDefaut('Desserts')).toBe('dessert');
     expect(vagueParDefaut('Plats')).toBe('plat');
+  });
+});
+
+describe('ordre du repas et premier envoi', () => {
+  it('trie les catégories : entrées, plats, desserts, boissons', () => {
+    expect(trierCategories(['Boissons', 'Entrées', 'Desserts', 'Plats'])).toEqual(['Entrées', 'Plats', 'Desserts', 'Boissons']);
+  });
+  it("premier envoi : boissons + entrées s'il y en a", () => {
+    expect(vaguesPremierEnvoi(['plat', 'dessert', 'boisson', 'entree'])).toEqual(['entree', 'boisson']);
+  });
+  it('sans entrées : boissons + plats ; sans plats : desserts', () => {
+    expect(vaguesPremierEnvoi(['dessert', 'plat'])).toEqual(['plat']);
+    expect(vaguesPremierEnvoi(['dessert', 'boisson'])).toEqual(['dessert', 'boisson']);
+    expect(vaguesPremierEnvoi(['boisson'])).toEqual(['boisson']);
+    expect(vaguesPremierEnvoi([])).toEqual([]);
+  });
+  it('libellé explicite, boissons en premier', () => {
+    expect(libelleEnvoi(['entree', 'boisson'])).toBe('Envoyer boissons + entrées');
+    expect(libelleEnvoi(['plat'])).toBe('Envoyer plats');
   });
 });

@@ -7,7 +7,7 @@ import { dateDe, jourDe, lundiDe, ajouterJours, vagueParDefaut } from './rules';
 import type { Article, Commande, Creneau, Employe, Id, IngredientRecette, Jour, LigneCommande, Livraison, MotifPerte, MouvementStock, PointControle, Pointage, PosteProduction, Produit, Releve, SaisieCA, TableSalle, Vague, VenteJour } from './schemas';
 import { OBJECTIFS_SEMAINE } from './seed';
 import { appliquerMouvement, arrondi3, type TxJournal } from './journal';
-import { MOTIFS_PERTE } from './schemas';
+import { MOTIF_COMPTAGE, MOTIFS_PERTE } from './schemas';
 
 export interface StockService {
   lister(): Promise<Produit[]>;
@@ -88,8 +88,8 @@ export interface CommandeService {
   ajouterLigne(commandeId: Id, l: NouvelleLigne, maintenant?: Date): Promise<LigneCommande>;
   modifierBrouillon(commandeId: Id, ligneId: Id, patch: ModifLigne): Promise<void>;
   supprimerBrouillon(commandeId: Id, ligneId: Id): Promise<void>;
-  /** Envoie les lignes brouillon (toutes, ou d'une vague) et décrémente le stock. Renvoie le nombre de lignes envoyées. Idempotent. */
-  envoyer(commandeId: Id, vague?: Vague, maintenant?: Date): Promise<number>;
+  /** Envoie les lignes brouillon (toutes, ou d'une ou plusieurs vagues) et décrémente le stock. Renvoie le nombre de lignes envoyées. Idempotent. */
+  envoyer(commandeId: Id, vague?: Vague | Vague[], maintenant?: Date): Promise<number>;
   /** Fait avancer une ligne : en-preparation, prete ou servie. */
   avancer(commandeId: Id, ligneId: Id, vers: 'en-preparation' | 'prete' | 'servie', maintenant?: Date): Promise<void>;
   /** Annule une ligne. Motif obligatoire dès que la ligne est partie. */
@@ -149,7 +149,7 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         const p = await tx.objectStore('produits').get(produitId);
         if (!p) throw new Error('Produit introuvable');
         const compte = Math.round(quantiteComptee * 100) / 100;
-        const m = await appliquerMouvement(tx as unknown as TxJournal, { produitId, type: 'ajustement', delta: compte - p.quantite, date: maintenant, motif: 'Comptage', majProduit: { compteLe: maintenant.toISOString() } });
+        const m = await appliquerMouvement(tx as unknown as TxJournal, { produitId, type: 'ajustement', delta: compte - p.quantite, date: maintenant, motif: MOTIF_COMPTAGE, majProduit: { compteLe: maintenant.toISOString() } });
         await tx.done;
         signaler();
         return { theorique: m.avant, compte: m.apres, ecart: m.quantite, ecartEuros: Math.round(m.quantite * p.prixAchat * 100) / 100 };
@@ -407,8 +407,9 @@ function commandeLocale(db: () => Promise<DB>): CommandeService {
       const c = await tx.objectStore('commandes').get(commandeId);
       if (!c) throw new Error('Commande introuvable');
       if (c.clotureeA) throw new Error('Commande déjà clôturée');
+      const vagues = vague === undefined ? undefined : Array.isArray(vague) ? vague : [vague];
       // Seules les lignes encore en brouillon partent : un second appel (double tap) n'a rien à faire.
-      const aEnvoyer = c.lignes.filter((l) => l.statut === 'brouillon' && (!vague || l.vague === vague));
+      const aEnvoyer = c.lignes.filter((l) => l.statut === 'brouillon' && (!vagues || vagues.includes(l.vague)));
       if (aEnvoyer.length === 0) {
         await tx.done;
         return 0;

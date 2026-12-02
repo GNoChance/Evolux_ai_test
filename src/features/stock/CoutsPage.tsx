@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { ChefHat } from 'lucide-react';
 import { services } from '@/data/services';
 import { useData } from '@/data/useData';
-import { margePlat, nombre, prix, SEUIL_COUT_MATIERE, TVA_RESTAURATION } from '@/data/rules';
+import { margePlat, prix, SEUIL_COUT_MATIERE, TVA_ALCOOL, TVA_RESTAURATION } from '@/data/rules';
 import { Badge, Carte, EnTetePage, Ligne, Squelette, Vide } from '@/design/ui';
 import { SousOngletsStock } from './SousOnglets';
 
@@ -47,7 +47,7 @@ export function CoutsPage() {
       </ul>
 
       <Carte className="p-4 text-sm text-muted">
-        Coût matière = somme des quantités de la recette × prix d'achat HT. Prix HT = prix TTC ÷ {nombre(1 + TVA_RESTAURATION)} (TVA restauration {pct(TVA_RESTAURATION)}). Ratio = coût matière ÷ prix HT ; alerte au-dessus de {pct(SEUIL_COUT_MATIERE)}.
+        Coût matière = somme des quantités de la recette × prix d'achat HT. Prix HT = prix TTC ÷ (1 + TVA) : {pct(TVA_RESTAURATION)} en restauration, {pct(TVA_ALCOOL)} pour les boissons alcoolisées. Ratio = coût matière ÷ prix HT ; alerte au-dessus de {pct(SEUIL_COUT_MATIERE)}.
       </Carte>
     </div>
   );

@@ -96,8 +96,8 @@ Tous les écrans sont dans l'application existante, avec les mêmes composants e
 ### 2.5 Panier et envoi par vagues
 - **Route** : `/service/:tableId`, onglet **Panier**
 - **Rôle** : relire, corriger puis envoyer.
-- **On voit** : les lignes en brouillon, groupées par vague (Boissons, Entrées, Plats, Desserts). Chaque ligne a sa quantité, sa note, son badge rouge d'allergie et un sélecteur de vague. Une suggestion discrète peut apparaître (ex. « Aucune boisson pour l'instant »), avec un lien vers la carte. Elle ne bloque jamais l'envoi.
-- **Actions** : modifier la quantité ou la vague, retirer une ligne (sans impact sur le stock), **Envoyer** (tout), ou envoyer une vague seule (« Envoyer les entrées », « Lancer les plats », « Lancer les desserts »).
+- **On voit** : les lignes en brouillon, groupées par vague dans l'ordre du repas (Entrées, Plats, Desserts, Boissons). Chaque ligne a sa quantité, sa note, son badge rouge d'allergie et un sélecteur de vague. Une suggestion discrète peut apparaître (ex. « Aucune boisson pour l'instant »), avec un lien vers la carte. Elle ne bloque jamais l'envoi.
+- **Actions** : modifier la quantité ou la vague, retirer une ligne (sans impact sur le stock), **Envoyer boissons + entrées** (le bouton principal envoie les boissons et la première vague de plats ; entrées, sinon plats), puis lancer chaque vague suivante avec son bouton (« Lancer les plats », « Lancer les desserts »). Un lien discret « Tout envoyer maintenant » envoie tout d'un coup.
 
 ```
 +----------------------------------------------+
@@ -107,7 +107,7 @@ Tous les écrans sont dans l'application existante, avec les mêmes composants e
 |  Filet de bœuf · À point [-] 2 [+]  Vague v  |
 |  (!) Allergie : gluten                       |
 | (i) Aucune boisson : proposer de quoi boire? |
-| [              Envoyer (3)                 ] |
+| [   Envoyer boissons + entrées (3)         ] |
 +----------------------------------------------+
 ```
 
@@ -160,7 +160,7 @@ Tous les écrans sont dans l'application existante, avec les mêmes composants e
 | **Ligne déjà servie** | Elle ne peut plus être annulée dans l'application (cas à traiter à l'addition, V2). |
 | **Allergie** | Champ dédié sur la fiche article, jamais noyé dans la note. Badge rouge plein dans le panier, le suivi et chez le bar ou la cuisine. |
 | **Produit épuisé** | Si un ingrédient ne suffit pas pour une portion, l'article est grisé sur la carte (badge « Épuisé »). Avec 3 portions ou moins, le badge « Plus que N » prévient le serveur. Le calcul est refait à chaque changement de stock. |
-| **Envoi par vagues** | Chaque ligne a une vague (boissons, entrées, plats, desserts), proposée selon la catégorie et modifiable. Le serveur envoie tout, ou une vague seule, et lance la suite quand la table est prête. Seules les lignes de la vague partent, et seules elles consomment du stock. |
+| **Envoi par vagues** | Chaque ligne a une vague (boissons, entrées, plats, desserts), proposée selon la catégorie et modifiable. Le premier envoi part avec les boissons et les entrées (ou les plats s'il n'y a pas d'entrées) ; le serveur lance la suite vague par vague (ou tout d'un coup) quand la table est prête. quand la table est prête. Seules les lignes de la vague partent, et seules elles consomment du stock. |
 | **Double tap sur « Envoyer »** | Idempotent : seules les lignes encore en brouillon partent. Un second appel, même simultané, n'envoie rien et ne décrémente pas deux fois (vérifié par un test). |
 | **Stock insuffisant au moment de l'envoi** | Le stock ne descend jamais sous 0 : on retire ce qui reste. La quantité réellement retirée est mémorisée sur la ligne, pour que la réintégration soit juste. |
 | **Hors-ligne** | **V1** : tout est stocké sur l'appareil (IndexedDB), l'application fonctionne sans réseau. Les écrans se synchronisent entre onglets du même navigateur. Un seul appareil tient donc lieu de « serveur » local. **V2** : base partagée en temps réel entre tablettes et écrans, avec file d'envoi pour rejouer les actions faites hors-ligne (voir section 7). |

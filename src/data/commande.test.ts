@@ -70,6 +70,19 @@ describe('commande.envoyer', () => {
     expect((await etat(plat.id)).statut).toBe('brouillon');
     expect(await quantite('p-riz')).toBe(3);
   });
+  it("envoie plusieurs vagues d'un coup (premier envoi) et garde les suivantes en brouillon", async () => {
+    const id = await table();
+    const boisson = await s.commande.ajouterLigne(id, { articleId: 'a-eau', quantite: 1 });
+    const entree = await s.commande.ajouterLigne(id, { articleId: 'a-mozza', quantite: 1 });
+    const plat = await s.commande.ajouterLigne(id, { articleId: 'a-risotto', quantite: 1 });
+    const dessert = await s.commande.ajouterLigne(id, { articleId: 'a-glace', quantite: 1 });
+    expect(await s.commande.envoyer(id, ['boisson', 'entree'])).toBe(2);
+    expect((await etat(boisson.id)).statut).toBe('envoyee');
+    expect((await etat(entree.id)).statut).toBe('envoyee');
+    expect((await etat(plat.id)).statut).toBe('brouillon');
+    expect((await etat(dessert.id)).statut).toBe('brouillon');
+    expect(await s.commande.envoyer(id, ['boisson', 'entree'])).toBe(0);
+  });
   it('ne descend jamais sous 0', async () => {
     const id = await table();
     await s.stock.ajuster('p-glace', 0.2);

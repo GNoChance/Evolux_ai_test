@@ -36,9 +36,13 @@ describe('migration et amorçage', () => {
       upgrade(db) {
         db.createObjectStore('produits', { keyPath: 'id' });
         db.createObjectStore('livraisons', { keyPath: 'id' }).createIndex('jour', 'jour');
+        db.createObjectStore('articles', { keyPath: 'id' });
         db.createObjectStore('meta', { keyPath: 'cle' });
       },
     });
+    const ancien = { categorie: 'Boissons', prix: 5, poste: 'bar', recette: [] };
+    await v2.put('articles', { id: 'a-verre', nom: 'Verre', ...ancien });
+    await v2.put('articles', { id: 'a-perso', nom: 'Perso', ...ancien });
     await v2.put('produits', { id: 'p-a', nom: 'A', zone: 'sec', unite: 'kg', quantite: 4, seuil: 2, prixAchat: 3 });
     await v2.put('produits', { id: 'p-b', nom: 'B', zone: 'sec', unite: 'kg', quantite: 0, seuil: 2, prixAchat: 5 });
     const ligne = { produitId: 'p-a', nom: 'A', unite: 'kg', attendu: 1 };
@@ -56,6 +60,10 @@ describe('migration et amorçage', () => {
     expect(a).toHaveLength(1);
     expect(a[0]).toMatchObject({ type: 'initial', apres: 4, coutUnitaire: 3 });
     expect(await svc.stock.mouvements('p-b')).toHaveLength(1);
+    // Migration TVA : taux du seed par id (vin à 20 %), 10 % pour un article inconnu.
+    const articles = await svc.carte.articles();
+    expect(articles.find((x) => x.id === 'a-verre')!.tva).toBe(0.2);
+    expect(articles.find((x) => x.id === 'a-perso')!.tva).toBe(0.1);
   });
 });
 

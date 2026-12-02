@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Lightbulb, Minus, Plus, Send, Trash2, Utensils } from 'lucide-react';
 import { services, type NouvelleLigne } from '@/data/services';
 import { useData, useMaintenant } from '@/data/useData';
-import { disponibilite, heureDe, prix, statutCommande, suggestionVente, totalCommande } from '@/data/rules';
+import { disponibilite, heureDe, libelleEnvoi, ORDRE_VAGUES, prix, rangVague, statutCommande, suggestionVente, totalCommande, trierCategories, vaguesPremierEnvoi } from '@/data/rules';
 import { VAGUES, type Article, type Commande, type LigneCommande, type Produit, type Vague } from '@/data/schemas';
 import { Badge, Bouton, Carte, cn, EnTetePage, Segmente, Squelette, TitreSection, Vide } from '@/design/ui';
 import { Feuille } from '@/design/Feuille';
@@ -12,7 +12,6 @@ import { BadgeAllergie } from './BadgeAllergie';
 import { LIBELLE_STATUT, TON_STATUT } from './libelles';
 
 type Onglet = 'carte' | 'panier' | 'suivi';
-const ORDRE_VAGUES: Vague[] = ['boisson', 'entree', 'plat', 'dessert'];
 const LIBELLE_ENVOI: Record<Vague, string> = { boisson: 'Envoyer les boissons', entree: 'Envoyer les entrées', plat: 'Lancer les plats', dessert: 'Lancer les desserts' };
 const MOTIFS = ['Erreur de saisie', 'Le client a changé d\'avis', 'Produit épuisé', 'Délai trop long'];
 
@@ -54,8 +53,8 @@ export function TablePage() {
   const { table, articles, produits, commande } = data;
   const lignes = commande?.lignes ?? [];
   const brouillons = lignes.filter((l) => l.statut === 'brouillon');
-  const suivies = lignes.filter((l) => l.statut !== 'brouillon');
-  const categories = [...new Set(articles.map((a) => a.categorie))];
+  const suivies = lignes.filter((l) => l.statut !== 'brouillon').sort((a, b) => rangVague(a.vague) - rangVague(b.vague));
+  const categories = trierCategories([...new Set(articles.map((a) => a.categorie))]);
   const categorieActive = categorie ?? categories[0] ?? '';
   const statut = statutCommande(lignes);
 
@@ -249,12 +248,16 @@ function Panier({ commande, brouillons, onAgir, onVoirCarte, onEnvoyee }: {
 }) {
   const suggestion = suggestionVente(commande.lignes);
   const groupes = ORDRE_VAGUES.map((v) => ({ vague: v, lignes: brouillons.filter((l) => l.vague === v) })).filter((g) => g.lignes.length > 0);
-  const envoyer = (vague?: Vague) => onAgir(async () => onEnvoyee(await services.commande.envoyer(commande.id, vague)));
+  const envoyer = (vague?: Vague | Vague[]) => onAgir(async () => onEnvoyee(await services.commande.envoyer(commande.id, vague)));
+  // Premier envoi : boissons + première vague de plats ; les suivantes se lancent une à une.
+  const premierEnvoi = vaguesPremierEnvoi(groupes.map((g) => g.vague));
+  const nbPremierEnvoi = brouillons.filter((l) => premierEnvoi.includes(l.vague)).reduce((s, l) => s + l.quantite, 0);
+  const reste = premierEnvoi.length < groupes.length;
 
   if (brouillons.length === 0) {
     return (
       <div className="space-y-4">
-        <Vide icone={<Utensils className="size-8" />} titre="Panier vide" texte="Ajoute des articles depuis la carte, puis envoie-les d'un coup ou vague par vague." />
+        <Vide icone={<Utensils className="size-8" />} titre="Panier vide" texte="Ajoute des articles depuis la carte, puis envoie les boissons et les entrées, et lance la suite quand la table est prête." />
         {suggestion && <Suggestion texte={suggestion.texte} onVoir={() => onVoirCarte(suggestion.vague)} />}
       </div>
     );
@@ -264,7 +267,7 @@ function Panier({ commande, brouillons, onAgir, onVoirCarte, onEnvoyee }: {
     <section className="space-y-5" aria-label="Panier">
       {groupes.map((g) => (
         <div key={g.vague} className="space-y-2">
-          <TitreSection apres={groupes.length > 1 && <Bouton taille="s" variante="doux" icone={<Send className="size-4" aria-hidden />} onClick={() => envoyer(g.vague)}>{LIBELLE_ENVOI[g.vague]}</Bouton>}>
+          <TitreSection apres={groupes.length > 1 && <Bouton taille="s" variante="secondaire" icone={<Send className="size-4" aria-hidden />} onClick={() => envoyer(g.vague)}>{LIBELLE_ENVOI[g.vague]}</Bouton>}>
             {VAGUES[g.vague]}
           </TitreSection>
           <ul className="space-y-2">
@@ -307,9 +310,14 @@ function Panier({ commande, brouillons, onAgir, onVoirCarte, onEnvoyee }: {
 
       {suggestion && <Suggestion texte={suggestion.texte} onVoir={() => onVoirCarte(suggestion.vague)} />}
 
-      <Bouton plein taille="l" icone={<Send className="size-5" aria-hidden />} onClick={() => envoyer()}>
-        Envoyer ({brouillons.reduce((s, l) => s + l.quantite, 0)})
+      <Bouton plein taille="l" icone={<Send className="size-5" aria-hidden />} onClick={() => envoyer(premierEnvoi)}>
+        {libelleEnvoi(premierEnvoi)} ({nbPremierEnvoi})
       </Bouton>
+      {reste && (
+        <p className="text-center">
+          <button onClick={() => envoyer()} className="text-sm text-muted underline underline-offset-[3px]">Tout envoyer maintenant</button>
+        </p>
+      )}
     </section>
   );
 }

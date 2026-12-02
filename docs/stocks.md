@@ -76,7 +76,7 @@ La fraîcheur est affichée sur chaque carte produit et résumée dans le bandea
 Formules (`coutMatiere`, `margePlat`) :
 
 - coût matière = Σ (quantité de l'ingrédient dans la recette × prix d'achat HT du produit) ;
-- prix HT = prix TTC ÷ 1,1 (TVA restauration à 10 %, constante `TVA_RESTAURATION`) ;
+- prix HT = prix TTC ÷ (1 + TVA de l'article) : champ `tva` de l'article, 10 % par défaut (`TVA_RESTAURATION`), 20 % pour les boissons alcoolisées (`TVA_ALCOOL`, vin du seed) ;
 - marge = prix HT − coût matière ;
 - ratio = coût matière ÷ prix HT.
 
@@ -84,7 +84,9 @@ Formules (`coutMatiere`, `margePlat`) :
 
 Exemple avec les données de démonstration : le filet de bœuf (27 € TTC) consomme 0,2 kg de filet, 0,2 kg de frites et 0,02 kg de beurre aux prix d'achat de la démo. Son ratio dépasse 30 % : il apparaît en tête de liste avec le badge.
 
-Limite connue : la TVA de 10 % est appliquée à tous les articles. Les boissons alcoolisées sont à 20 % ; à trancher avec le comptable (voir section 11).
+Migration `tva-v1` (`meta`) : les articles d'une base existante reçoivent le taux du seed par id, 10 % si l'id est inconnu. Les nouveaux articles alcoolisés doivent porter `tva: 0.2`.
+
+Page Pertes : les écarts de comptage négatifs (mouvements `ajustement` de motif « Comptage », quantité < 0) forment une ligne distincte « Écart d'inventaire (non expliqué) », en quantité et en €, hors du total des pertes déclarées. Les écarts positifs (surplus) sont ignorés.
 
 ## 8. Suggestion de commande fournisseur
 
@@ -133,7 +135,7 @@ Migration : clé `meta` `stock-v1`. Elle crée un mouvement `initial` par produi
 
 ## 11. Points à trancher
 
-- TVA des boissons alcoolisées (20 %) dans le calcul de marge.
+- TVA : confirmer avec le comptable les taux par article (alcool 20 %, reste 10 %).
 - Rendement des matières (épluchures, pertes de cuisson) : non pris en compte, la recette donne directement la quantité de produit consommée.
 - Seuils de comptage (7 jours) et de coût matière (30 %) : valeurs de départ, à confirmer avec le restaurateur.
 

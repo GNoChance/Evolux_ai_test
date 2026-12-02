@@ -1,5 +1,5 @@
 /** Règles métier pures : aucune dépendance au stockage, testées dans rules.test.ts. */
-import { FOURNISSEUR_A_DEFINIR } from './schemas';
+import { FOURNISSEUR_A_DEFINIR, MOTIF_COMPTAGE } from './schemas';
 import type { Article, CategoriePerte, Creneau, Heure, IngredientRecette, Jour, LigneCommande, MouvementStock, PointControle, Pointage, Produit, Releve, StatutLigne, Unite, VenteJour, Vague } from './schemas';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -220,6 +220,30 @@ export function vagueParDefaut(categorie: string): Vague {
   return 'plat';
 }
 
+/** Ordre du repas : partout où l'on groupe par vague ou par catégorie (carte, panier, suivi). */
+export const ORDRE_VAGUES: Vague[] = ['entree', 'plat', 'dessert', 'boisson'];
+
+export const rangVague = (v: Vague) => ORDRE_VAGUES.indexOf(v);
+
+/** Catégories de la carte dans l'ordre du repas (Entrées, Plats, Desserts, Boissons), les inconnues avec les plats. */
+export function trierCategories(categories: string[]): string[] {
+  return [...categories].sort((a, b) => rangVague(vagueParDefaut(a)) - rangVague(vagueParDefaut(b)));
+}
+
+/** Vagues du premier envoi : les boissons + la première vague de plats présente (entrées, sinon plats, sinon desserts). */
+export function vaguesPremierEnvoi(vaguesEnBrouillon: Vague[]): Vague[] {
+  const presentes = new Set(vaguesEnBrouillon);
+  const premiere = (['entree', 'plat', 'dessert'] as const).find((v) => presentes.has(v));
+  return ORDRE_VAGUES.filter((v) => presentes.has(v) && (v === 'boisson' || v === premiere));
+}
+
+const NOM_VAGUE_COURT: Record<Vague, string> = { boisson: 'boissons', entree: 'entrées', plat: 'plats', dessert: 'desserts' };
+
+/** Libellé du bouton principal : « Envoyer boissons + entrées ». */
+export function libelleEnvoi(vagues: Vague[]): string {
+  return `Envoyer ${[...vagues].sort((a, b) => (a === 'boisson' ? -1 : b === 'boisson' ? 1 : rangVague(a) - rangVague(b))).map((v) => NOM_VAGUE_COURT[v]).join(' + ')}`;
+}
+
 const arrondi3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /** Nombre de portions faisables avec le stock (Infinity si la recette est vide). */
@@ -345,6 +369,11 @@ export function alertesStock(produits: Produit[], maintenant: Date): AlertesStoc
 // ─── Coût matière et marge par plat ───
 /** TVA de la restauration sur place : prix HT = prix TTC / 1,1. */
 export const TVA_RESTAURATION = 0.1;
+/** TVA des boissons alcoolisées : prix HT = prix TTC / 1,2. */
+export const TVA_ALCOOL = 0.2;
+
+/** Taux de TVA d'un article : le sien, sinon 10 %. */
+export const tauxTva = (article: Pick<Article, 'tva'>): number => article.tva ?? TVA_RESTAURATION;
 /** Au-delà de ce ratio coût matière / prix HT, le plat est signalé. */
 export const SEUIL_COUT_MATIERE = 0.3;
 
@@ -367,8 +396,8 @@ export interface MargePlat {
   incomplet: boolean;
 }
 
-export function margePlat(article: Pick<Article, 'prix' | 'recette'>, produits: Produit[]): MargePlat {
-  const prixHT = arrondi2(article.prix / (1 + TVA_RESTAURATION));
+export function margePlat(article: Pick<Article, 'prix' | 'recette' | 'tva'>, produits: Produit[]): MargePlat {
+  const prixHT = arrondi2(article.prix / (1 + tauxTva(article)));
   const cout = coutMatiere(article, produits);
   const ids = new Set(produits.map((p) => p.id));
   return {
@@ -436,14 +465,33 @@ export interface SynthesePerte {
   quantites: Partial<Record<Unite, number>>;
 }
 
-/** Synthèse des pertes par motif sur [debut, fin] (jours inclus), annulations après préparation comprises. */
-export function syntheseDesPertes(mouvements: MouvementStock[], produits: Produit[], debut: Jour, fin: Jour): { lignes: SynthesePerte[]; total: number } {
+export interface EcartInventaire {
+  /** Valeur manquante, € HT (positive). */
+  euros: number;
+  nb: number;
+  quantites: Partial<Record<Unite, number>>;
+}
+
+/**
+ * Synthèse des pertes par motif sur [debut, fin] (jours inclus), annulations après préparation comprises.
+ * `total` ne couvre que les pertes déclarées. Les écarts de comptage négatifs (manquants non expliqués)
+ * sont à part dans `ecart` ; les écarts positifs (surplus) sont ignorés.
+ */
+export function syntheseDesPertes(mouvements: MouvementStock[], produits: Produit[], debut: Jour, fin: Jour): { lignes: SynthesePerte[]; total: number; ecart: EcartInventaire } {
   const unites = new Map(produits.map((p) => [p.id, p.unite]));
   const parCategorie = new Map<CategoriePerte, SynthesePerte>();
+  const ecart: EcartInventaire = { euros: 0, nb: 0, quantites: {} };
   for (const m of mouvements) {
-    if (m.type !== 'perte') continue;
     const jour = jourDe(new Date(m.date));
     if (jour < debut || jour > fin) continue;
+    if (m.type === 'ajustement' && m.motif === MOTIF_COMPTAGE && m.quantite < 0) {
+      ecart.euros += -m.quantite * m.coutUnitaire;
+      ecart.nb += 1;
+      const u = unites.get(m.produitId);
+      if (u) ecart.quantites[u] = Math.round(((ecart.quantites[u] ?? 0) - m.quantite) * 1000) / 1000;
+      continue;
+    }
+    if (m.type !== 'perte') continue;
     const perdu = m.perdu ?? -m.quantite;
     const categorie = m.categoriePerte ?? 'autre';
     const l = parCategorie.get(categorie) ?? { categorie, euros: 0, nb: 0, quantites: {} };
@@ -454,5 +502,5 @@ export function syntheseDesPertes(mouvements: MouvementStock[], produits: Produi
     parCategorie.set(categorie, l);
   }
   const lignes = [...parCategorie.values()].map((l) => ({ ...l, euros: arrondi2(l.euros) })).sort((a, b) => b.euros - a.euros);
-  return { lignes, total: arrondi2(lignes.reduce((s, l) => s + l.euros, 0)) };
+  return { lignes, total: arrondi2(lignes.reduce((s, l) => s + l.euros, 0)), ecart: { ...ecart, euros: arrondi2(ecart.euros) } };
 }

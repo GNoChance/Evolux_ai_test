@@ -48,6 +48,9 @@ export interface MouvementStock {
   perdu?: number;
 }
 
+/** Motif des mouvements `ajustement` écrits par un comptage physique. */
+export const MOTIF_COMPTAGE = 'Comptage';
+
 export const FOURNISSEUR_A_DEFINIR = 'Fournisseur à définir';
 
 export const TYPES_MOUVEMENT: Record<TypeMouvement, string> = {
@@ -189,6 +192,8 @@ export interface Article {
   recette: IngredientRecette[];
   options?: OptionArticle;
   allergenes?: string[];
+  /** Taux de TVA (0,1 ou 0,2). Absent : 10 % (restauration), voir `tauxTva`. */
+  tva?: number;
 }
 
 export interface TableSalle {
