@@ -6,6 +6,8 @@ import { cn, Logo } from '@/design/ui';
 import { ETABLISSEMENT } from '@/data/seed';
 import { Notifications } from '@/pwa/Notifications';
 import { AlerteReservations } from '@/features/reservations/AlerteReservations';
+import { services } from '@/data/services';
+import { useData } from '@/data/useData';
 
 export const NAVIGATION: Array<{ to: string; label: string; court: string; icone: LucideIcon }> = [
   { to: '/', label: 'Accueil', court: 'Accueil', icone: House },
@@ -65,6 +67,7 @@ function Sidebar({ enLigne }: { enLigne: boolean }) {
           >
             <Icone className="size-[18px]" aria-hidden />
             {label}
+            {to === '/reservations' && <Pastille />}
           </NavLink>
         ))}
       </nav>
@@ -102,7 +105,10 @@ function BarreBas() {
               {({ isActive }) => (
                 <>
                   <span className={cn('absolute inset-x-1/4 top-0 h-0.5 rounded-full bg-prune transition-opacity', isActive ? 'opacity-100' : 'opacity-0')} aria-hidden />
-                  <Icone className="size-5" aria-hidden />
+                  <span className="relative">
+                    <Icone className="size-5" aria-hidden />
+                    {to === '/reservations' && <Pastille petite />}
+                  </span>
                   {court}
                 </>
               )}
@@ -171,5 +177,23 @@ export function AppShell() {
       <Notifications />
       <AlerteReservations />
     </div>
+  );
+}
+
+/** Nombre de réservations en ligne pas encore vues par l'équipe (comme la pastille du logiciel Evolux-AI). */
+function Pastille({ petite }: { petite?: boolean }) {
+  const { data: n } = useData(() => services.reservations.nombreNonVues(), []);
+  if (!n) return null;
+  const texte = n > 9 ? '9+' : String(n);
+  return (
+    <span
+      aria-label={`${n} nouvelle${n > 1 ? 's' : ''} réservation${n > 1 ? 's' : ''}`}
+      className={cn(
+        'tabular inline-flex min-w-5 items-center justify-center rounded-full bg-prune px-1.5 text-[0.6875rem] font-semibold leading-5 text-white',
+        petite ? 'absolute -right-3 -top-1.5 h-4 min-w-4 px-1 text-[0.625rem] leading-4' : 'ml-auto',
+      )}
+    >
+      {texte}
+    </span>
   );
 }

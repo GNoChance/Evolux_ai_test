@@ -15,8 +15,10 @@ import { champ, jourCourt } from './champs';
 
 const STATUT: Record<StatutReservation, { label: string; ton: TonBadge }> = {
   confirmee: { label: 'À venir', ton: 'neutre' },
-  venue: { label: 'Venue', ton: 'conforme' },
-  'no-show': { label: 'No-show', ton: 'alerte' },
+  arrivee: { label: 'Arrivée', ton: 'afaire' },
+  installee: { label: 'Installée', ton: 'afaire' },
+  terminee: { label: 'Venue', ton: 'conforme' },
+  absente: { label: 'Absente', ton: 'alerte' },
   annulee: { label: 'Annulée', ton: 'neutre' },
 };
 export const telAffiche = (t: string) => (/^0\d{9}$/.test(t) ? t.replace(/(\d{2})(?=\d)/g, '$1 ') : t);
@@ -74,7 +76,7 @@ function Contenu({ fiche, onFermer }: { fiche: FicheClient; onFermer: () => void
     <div className="space-y-5">
       <div className="flex flex-wrap gap-1.5">
         <Badge ton={fiche.visites > 0 ? 'conforme' : 'neutre'}>{pluriel(fiche.visites, 'visite')}</Badge>
-        {fiche.noShows > 0 && <Badge ton="alerte">{pluriel(fiche.noShows, 'no-show')}</Badge>}
+        {fiche.noShows > 0 && <Badge ton="alerte">{pluriel(fiche.noShows, 'absence')}</Badge>}
         {fiche.prochaine && <Badge ton="marque">Revient {jourCourt(fiche.prochaine.jour)} à {fiche.prochaine.heure}</Badge>}
       </div>
 

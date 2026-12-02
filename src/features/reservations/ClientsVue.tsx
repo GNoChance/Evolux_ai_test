@@ -60,7 +60,7 @@ export function ClientsVue() {
               detail={`${telAffiche(f.telephone)} · ${pluriel(f.visites, 'visite')}${f.notes ? ` · ${f.notes}` : ''}`}
               apres={
                 <span className="flex shrink-0 flex-col items-end gap-1">
-                  {f.noShows > 0 && <Badge ton="alerte">{pluriel(f.noShows, 'no-show')}</Badge>}
+                  {f.noShows > 0 && <Badge ton="alerte">{pluriel(f.noShows, 'absence')}</Badge>}
                   {f.consentementLe && <Badge ton="marque">Nouvelles</Badge>}
                 </span>
               }

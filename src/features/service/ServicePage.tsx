@@ -81,8 +81,9 @@ function prochainesReservations(duJour: Reservation[], maintenant: Date): Map<st
   const enMinutes = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3));
   const res = new Map<string, Reservation>();
   for (const r of [...duJour].sort((a, b) => a.heure.localeCompare(b.heure))) {
-    if (!r.tableId || r.statut !== 'confirmee' || res.has(r.tableId)) continue;
-    if (enMinutes(r.heure) + DUREE_TABLE_MIN > minutes) res.set(r.tableId, r);
+    if (r.statut !== 'confirmee' && r.statut !== 'arrivee') continue;
+    if (enMinutes(r.heure) + DUREE_TABLE_MIN <= minutes) continue;
+    for (const t of r.tableIds ?? []) if (!res.has(t)) res.set(t, r);
   }
   return res;
 }

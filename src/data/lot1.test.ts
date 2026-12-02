@@ -183,3 +183,19 @@ describe('conversion des anciennes données', () => {
     db.close();
   });
 });
+
+describe('nombreNonVues (pastille de l’onglet)', () => {
+  it('compte les réservations en ligne pas encore vues', async () => {
+    reinitialiserConnexion();
+    const s = servicesLocaux(() => ouvrirDB(`pastille-${Math.random().toString(36).slice(2)}`));
+    const avant = await s.reservations.nombreNonVues();
+    const enLigne = await s.reservations.reserver(
+      { jour: '2026-12-10', heure: '20:00', personnes: 2, nom: 'En Ligne', telephone: '0755555555', origine: 'en-ligne' },
+      new Date(2026, 11, 4, 10, 0),
+    );
+    await s.reservations.reserver({ jour: '2026-12-10', heure: '20:30', personnes: 2, nom: 'Tel', telephone: '0766666666', origine: 'telephone' }, new Date(2026, 11, 4, 10, 0));
+    expect(await s.reservations.nombreNonVues()).toBe(avant + 1);
+    await s.reservations.marquerVues([enLigne.id]);
+    expect(await s.reservations.nombreNonVues()).toBe(avant);
+  });
+});

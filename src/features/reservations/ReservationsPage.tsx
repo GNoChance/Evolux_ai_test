@@ -1,33 +1,43 @@
-/** Onglet Réservations (équipe) : réservations d'un jour par service, jauge de couverts, statuts. */
-import { useEffect, useState } from 'react';
+/**
+ * Onglet Réservations (équipe), sur le modèle du module Réservation d'Evolux-AI :
+ * « Aujourd'hui » (un service à la fois, groupé par créneau, une action rapide par réservation), « Plan », « Clients ».
+ */
+import { useEffect, useId, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { AlertTriangle, BookX, Check, Ellipsis, Globe, Mail, Phone, Plus, RotateCcw, UserX } from 'lucide-react';
-import { actionsCarte, couvertsReserves, normaliserTelephone, REGLES, SERVICES, type ActionCarte } from '@/data/reservations';
+import { AlertTriangle, Armchair, BookX, CheckCheck, Ellipsis, Globe, Mail, Phone, Plus, RotateCcw, Search, Store, UserCheck, UserPlus, UserX, Volume2, VolumeX } from 'lucide-react';
+import type { StatsClient } from '@/data/clients';
+import { conflitsDuJour, occupante } from '@/data/plan';
+import { actionsCarte, couvertsReserves, LIBELLES_STATUT, normaliserTelephone, serviceDe, transitionsDe, type ActionCarte } from '@/data/reservations';
 import { ajouterJours, jourDe, jourLong, lundiDe } from '@/data/rules';
-import type { Jour, Reservation, Service, StatutReservation, TableSalle } from '@/data/schemas';
-import { conflitsDuJour } from '@/data/plan';
+import type { Jour, Origine, Reservation, Service, StatutReservation, TableSalle } from '@/data/schemas';
 import { services } from '@/data/services';
 import { useData, useMaintenant, usePageVisible } from '@/data/useData';
-import { Badge, Bouton, classesBouton, cn, EnTetePage, Progression, Segmente, Squelette, TitreSection, Vide, type TonBadge } from '@/design/ui';
-import type { StatsClient } from '@/data/clients';
 import { Feuille } from '@/design/Feuille';
+import { Badge, Bouton, classesBouton, cn, EnTetePage, Segmente, Squelette, TitreSection, Vide, type TonBadge } from '@/design/ui';
+import { activerSon, useSonActive } from '@/pwa/son';
 import { useRetours } from '@/pwa/Ticket';
 import { AjoutReservation } from './AjoutReservation';
-import { BandeJours } from './champs';
+import { BandeJours, champ } from './champs';
 import { ClientsVue } from './ClientsVue';
+import { FicheClientFeuille, pluriel, telAffiche } from './FicheClient';
+import { PassageFeuille } from './PassageFeuille';
 import { PlacerFeuille } from './PlacerFeuille';
 import { PlanVue } from './PlanVue';
-import { FicheClientFeuille, pluriel } from './FicheClient';
 
-const STATUTS: Record<StatutReservation, { label: string; ton: TonBadge }> = {
-  confirmee: { label: 'Confirmée', ton: 'neutre' },
-  venue: { label: 'Venue', ton: 'conforme' },
-  'no-show': { label: 'No-show', ton: 'alerte' },
-  annulee: { label: 'Annulée', ton: 'neutre' },
+const TONS: Record<StatutReservation, TonBadge> = { confirmee: 'neutre', arrivee: 'afaire', installee: 'marque', terminee: 'conforme', absente: 'alerte', annulee: 'neutre' };
+const FINAL = (r: Reservation) => r.statut === 'terminee' || r.statut === 'annulee';
+const ORIGINES: Record<Origine, { label: string; Icone: typeof Globe }> = {
+  'en-ligne': { label: 'Réservée en ligne', Icone: Globe },
+  telephone: { label: 'Réservée par téléphone', Icone: Phone },
+  'sur-place': { label: 'Réservée sur place', Icone: Store },
+  passage: { label: 'Passage', Icone: UserPlus },
 };
-const TITRES: Record<Service, string> = { midi: 'Midi', soir: 'Soir' };
 const DELAI_VUE_MS = 3000;
 const estJour = (j: string | null): j is Jour => !!j && /^\d{4}-\d{2}-\d{2}$/.test(j);
+const sansAccents = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const heureDe = (iso?: string) => (iso ? new Date(iso).toTimeString().slice(0, 5) : '');
+
+type Vue = 'jour' | 'plan' | 'clients';
 
 export function ReservationsPage() {
   const maintenant = useMaintenant();
@@ -36,12 +46,16 @@ export function ReservationsPage() {
   const jourParam = params.get('jour');
   const jour = estJour(jourParam) ? jourParam : auj;
   const vueParam = params.get('vue');
-  const vue: Vue = vueParam === 'clients' || vueParam === 'plan' ? vueParam : 'reservations';
+  const vue: Vue = vueParam === 'clients' || vueParam === 'plan' ? vueParam : 'jour';
+  const serviceParam = params.get('service');
+  const serviceDemande: Service | null = serviceParam === 'midi' || serviceParam === 'soir' ? serviceParam : null;
   // Le jour et la vue voyagent ensemble dans l'adresse : changer l'un garde l'autre.
-  const naviguer = (j: Jour, v: Vue) => setParams({ ...(j === auj ? {} : { jour: j }), ...(v === 'reservations' ? {} : { vue: v }) }, { replace: true });
+  const naviguer = (j: Jour, v: Vue) => setParams({ ...(j === auj ? {} : { jour: j }), ...(v === 'jour' ? {} : { vue: v }) }, { replace: true });
   const setJour = (j: Jour) => naviguer(j, vue);
   const [ajout, setAjout] = useState(false);
+  const [passage, setPassage] = useState(false);
   const [fiche, setFiche] = useState<string | null>(null);
+  const son = useSonActive();
 
   const lundi = lundiDe(jour);
   const { data } = useData(async () => {
@@ -57,22 +71,37 @@ export function ReservationsPage() {
   // Les réservations en ligne pas encore vues sont marquées vues après quelques secondes à l'écran,
   // jamais pendant que l'onglet est en arrière-plan (sinon le badge disparaît avant qu'on le voie).
   const visible = usePageVisible();
-  const nonVues = data?.reservations.filter((r) => r.origine === 'en-ligne' && !r.vueLe).map((r) => r.id) ?? [];
-  const cleNonVues = nonVues.join(',');
+  const cleNonVues = (data?.reservations.filter((r) => r.origine === 'en-ligne' && !r.vueLe).map((r) => r.id) ?? []).join(',');
   useEffect(() => {
     if (!cleNonVues || !visible) return;
     const t = setTimeout(() => void services.reservations.marquerVues(cleNonVues.split(',')), DELAI_VUE_MS);
     return () => clearTimeout(t);
   }, [cleNonVues, visible]);
 
-  const total = data ? SERVICES.reduce((s, sv) => s + couvertsReserves(data.reservations, jour, sv), 0) : 0;
-
   return (
     <div className="space-y-6">
       <EnTetePage
         surtitre={<span className="inline-block first-letter:uppercase">{jour === auj ? `Aujourd'hui, ${jourLong(jour)}` : jourLong(jour)}</span>}
         titre="Réservations"
-        actions={<Bouton icone={<Plus className="size-5" />} onClick={() => setAjout(true)}>Ajouter</Bouton>}
+        actions={
+          <>
+            <Bouton
+              variante="fantome"
+              carre
+              aria-label={son ? 'Son des nouvelles réservations : activé (couper)' : 'Son des nouvelles réservations : coupé (activer)'}
+              aria-pressed={son}
+              onClick={() => activerSon(!son)}
+            >
+              {son ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
+            </Bouton>
+            <Bouton variante="secondaire" icone={<UserPlus className="size-5" />} onClick={() => setPassage(true)}>
+              Passage
+            </Bouton>
+            <Bouton icone={<Plus className="size-5" />} onClick={() => setAjout(true)}>
+              Ajouter
+            </Bouton>
+          </>
+        }
       />
 
       <Segmente<Vue>
@@ -80,7 +109,7 @@ export function ReservationsPage() {
         valeur={vue}
         onChange={(v) => naviguer(jour, v)}
         options={[
-          { valeur: 'reservations', label: 'Réservations' },
+          { valeur: 'jour', label: jour === auj ? "Aujourd'hui" : 'Ce jour-là' },
           { valeur: 'plan', label: 'Plan' },
           { valeur: 'clients', label: 'Clients' },
         ]}
@@ -101,39 +130,18 @@ export function ReservationsPage() {
 
           {!data && <Squelette className="h-64" />}
           {data && vue === 'plan' && <PlanVue key={jour} jour={jour} maintenant={maintenant} duJour={data.reservations} tables={data.tables} />}
-          {data && vue === 'reservations' && data.reservations.length === 0 && <Vide icone={<BookX className="size-8" />} titre="Aucune réservation" texte="Les réservations en ligne et par téléphone apparaîtront ici." />}
-          {data && vue === 'reservations' && data.reservations.length > 0 && (
-            <>
-              <p className="text-sm text-muted">{total} couverts réservés ce jour-là</p>
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-8 desk:grid-cols-2 desk:gap-6">
-                {SERVICES.map((sv) => (
-                  <SectionService
-                    key={sv}
-                    service={sv}
-                    jour={jour}
-                    maintenant={maintenant}
-                    stats={data.stats}
-                    onFiche={setFiche}
-                    tables={data.tables}
-                    duJour={data.reservations}
-                    conflits={data.conflits}
-                    reservations={data.reservations.filter((r) => r.service === sv)}
-                  />
-                ))}
-              </div>
-            </>
+          {data && vue === 'jour' && (
+            <JourVue key={`${jour}-${serviceDemande}`} jour={jour} serviceDemande={serviceDemande} maintenant={maintenant} reservations={data.reservations} cartes={{ maintenant, stats: data.stats, onFiche: setFiche, tables: data.tables, duJour: data.reservations, conflits: data.conflits }} />
           )}
         </>
       )}
 
       <FicheClientFeuille telephone={fiche} onFermer={() => setFiche(null)} />
-
       <AjoutReservation ouverte={ajout} onFermer={() => setAjout(false)} jourInitial={jour} />
+      <PassageFeuille ouverte={passage} onFermer={() => setPassage(false)} tables={data?.tables ?? []} />
     </div>
   );
 }
-
-type Vue = 'reservations' | 'plan' | 'clients';
 
 type PropsCartes = {
   maintenant: Date;
@@ -144,67 +152,179 @@ type PropsCartes = {
   conflits: Set<string>;
 };
 
-function SectionService({ service, jour, reservations, ...cartes }: { service: Service; jour: Jour; reservations: Reservation[] } & PropsCartes) {
-  const capacite = REGLES.services[service].capacite;
+/** Service affiché au départ : celui en cours aujourd'hui (le midi jusqu'à 15 h), le soir les autres jours. */
+const serviceInitial = (jour: Jour, maintenant: Date): Service => (jour === jourDe(maintenant) && maintenant.getHours() < 15 ? 'midi' : 'soir');
+
+function JourVue({ jour, serviceDemande, maintenant, reservations, cartes }: { jour: Jour; serviceDemande: Service | null; maintenant: Date; reservations: Reservation[]; cartes: PropsCartes }) {
+  const id = useId();
+  // « Voir » depuis une notification ouvre le service de la réservation ; sinon celui en cours.
+  const [service, setService] = useState<Service>(() => serviceDemande ?? serviceInitial(jour, maintenant));
+  const [recherche, setRecherche] = useState('');
+  const [aPlacerSeul, setAPlacerSeul] = useState(false);
+
+  const q = recherche.trim();
+  const qTexte = sansAccents(q);
+  const qChiffres = q.replace(/\D/g, '');
+  const enRecherche = q.length >= 2;
+  const trouve = (r: Reservation) => sansAccents(r.nom).includes(qTexte) || (qChiffres.length >= 2 && normaliserTelephone(r.telephone).includes(qChiffres));
+
+  const duService = reservations.filter((r) => r.service === service);
+  const aPlacer = (r: Reservation) => occupante(r) && !r.tableIds?.length;
   const couverts = couvertsReserves(reservations, jour, service);
-  const taux = couverts / capacite;
-  const id = `service-${service}`;
+  const nbResas = duService.filter((r) => r.statut !== 'annulee' && r.statut !== 'absente').length;
+  const nbAPlacer = duService.filter(aPlacer).length;
+
+  // En recherche : tout le jour, les deux services ; sinon le service choisi, sans les terminées et annulées.
+  const visibles = enRecherche ? reservations.filter(trouve) : duService.filter((r) => !FINAL(r) && (!aPlacerSeul || aPlacer(r)));
+  const finies = enRecherche ? [] : duService.filter(FINAL);
+  const creneaux = [...new Set(visibles.map((r) => r.heure))].sort();
+
   return (
-    <section aria-labelledby={id} className="space-y-3">
-      <TitreSection id={id} apres={<span className={cn('tabular text-sm', taux > 1 ? 'font-semibold text-brique' : 'text-muted')}>{couverts} / {capacite} couverts</span>}>
-        {TITRES[service]}
-      </TitreSection>
-      <Progression valeur={taux} ton={taux > 1 ? 'brique' : taux >= 0.9 ? 'orange' : 'prune'} label={`${TITRES[service]} : ${couverts} couverts sur ${capacite}`} />
-      {reservations.length === 0 ? (
-        <p className="rounded-card bg-surface px-4 py-5 text-sm text-muted ring-1 ring-inset ring-line">Aucune réservation pour ce service.</p>
-      ) : (
-        <ul className="space-y-2">
-          {reservations.map((r, i) => (
-            <li key={r.id} className="animate-rise" style={{ animationDelay: `${i * 30}ms` }}>
-              <CarteReservation r={r} {...cartes} />
-            </li>
-          ))}
-        </ul>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmente<Service>
+          label="Service"
+          valeur={service}
+          onChange={setService}
+          options={[
+            { valeur: 'midi', label: 'Midi' },
+            { valeur: 'soir', label: 'Soir' },
+          ]}
+        />
+        <div className="relative min-w-48 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
+          <input
+            id={`${id}-q`}
+            type="search"
+            aria-label="Rechercher une réservation (nom ou téléphone)"
+            placeholder="Nom ou téléphone"
+            value={recherche}
+            onChange={(e) => setRecherche(e.target.value)}
+            className={cn(champ, 'pl-9 placeholder:font-normal placeholder:text-muted/70')}
+          />
+        </div>
+      </div>
+
+      {!enRecherche && (
+        <dl className="grid grid-cols-3 gap-2">
+          <Indicateur label="Couverts" valeur={couverts} />
+          <Indicateur label="Réservations" valeur={nbResas} />
+          <button
+            type="button"
+            aria-pressed={aPlacerSeul}
+            onClick={() => setAPlacerSeul((v) => !v)}
+            className={cn('rounded-card px-3 py-2.5 text-left shadow-card ring-1 ring-inset transition-colors', aPlacerSeul ? 'bg-prune-soft ring-prune/40' : 'bg-surface ring-line hover:ring-line-strong')}
+          >
+            <dt className="text-xs font-semibold text-muted">À placer{aPlacerSeul ? ' · filtre' : ''}</dt>
+            <dd className={cn('tabular text-xl font-semibold', nbAPlacer ? 'text-prune' : 'text-craie')}>{nbAPlacer}</dd>
+          </button>
+        </dl>
       )}
-    </section>
+
+      {visibles.length === 0 && (
+        <Vide
+          icone={<BookX className="size-8" />}
+          titre={enRecherche ? 'Aucune réservation trouvée' : aPlacerSeul ? 'Tout est placé' : duService.length ? 'Rien en cours' : 'Aucune réservation pour ce service'}
+          texte={enRecherche ? 'La recherche porte sur le midi et le soir de ce jour.' : aPlacerSeul ? 'Chaque réservation de ce service a sa table.' : 'Les réservations en ligne et par téléphone apparaîtront ici.'}
+        />
+      )}
+
+      {creneaux.map((h) => {
+        const ici = visibles.filter((r) => r.heure === h);
+        const couv = ici.filter((r) => r.statut !== 'annulee' && r.statut !== 'absente').reduce((s, r) => s + r.personnes, 0);
+        return (
+          <section key={h} aria-labelledby={`${id}-${h}`} className="space-y-2">
+            <TitreSection id={`${id}-${h}`} apres={<span className="tabular text-sm text-muted">{pluriel(couv, 'couvert')}</span>}>
+              {enRecherche ? `${serviceDe(h) === 'midi' ? 'Midi' : 'Soir'} · ${h}` : h}
+            </TitreSection>
+            <ul className="space-y-2">
+              {ici.map((r) => (
+                <li key={r.id}>
+                  <CarteReservation r={r} {...cartes} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+
+      {finies.length > 0 && (
+        <details className="group rounded-card bg-surface ring-1 ring-inset ring-line">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-semibold text-muted">
+            Terminées et annulées ({finies.length})
+            <span className="transition-transform group-open:rotate-90" aria-hidden>
+              ›
+            </span>
+          </summary>
+          <ul className="space-y-2 p-2 pt-0">
+            {finies.map((r) => (
+              <li key={r.id}>
+                <CarteReservation r={r} {...cartes} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function Indicateur({ label, valeur }: { label: string; valeur: number }) {
+  return (
+    <div className="rounded-card bg-surface px-3 py-2.5 shadow-card ring-1 ring-inset ring-line">
+      <dt className="text-xs font-semibold text-muted">{label}</dt>
+      <dd className="tabular text-xl font-semibold">{valeur}</dd>
+    </div>
   );
 }
 
 /** Ce que dit la notification après un changement de statut (et qu'on peut défaire 5 s). */
 const APRES: Record<StatutReservation, string> = {
-  venue: 'Marquée arrivée',
-  'no-show': 'Marquée no-show',
-  confirmee: 'Remise à confirmée',
+  confirmee: 'Réservation rouverte',
+  arrivee: 'Client arrivé',
+  installee: 'Clients installés',
+  terminee: 'Table terminée',
+  absente: 'Marquée absente',
   annulee: 'Réservation annulée',
 };
-const ACTIONS: Record<Exclude<ActionCarte, 'appeler'>, { label: string; Icone: typeof Check; statut: StatutReservation }> = {
-  arrives: { label: 'Arrivés', Icone: Check, statut: 'venue' },
-  'no-show': { label: 'No-show', Icone: UserX, statut: 'no-show' },
-  retablir: { label: 'Rétablir', Icone: RotateCcw, statut: 'confirmee' },
+const ACTIONS: Record<Exclude<ActionCarte, 'appeler' | 'placer'>, { label: string; Icone: typeof UserCheck; statut: StatutReservation }> = {
+  arriver: { label: 'Client arrivé', Icone: UserCheck, statut: 'arrivee' },
+  installer: { label: 'Installer', Icone: Armchair, statut: 'installee' },
+  terminer: { label: 'Terminer', Icone: CheckCheck, statut: 'terminee' },
+  absente: { label: 'Absente', Icone: UserX, statut: 'absente' },
+  rouvrir: { label: 'Rouvrir', Icone: RotateCcw, statut: 'confirmee' },
 };
-const telAffiche = (t: string) => (/^0\d{9}$/.test(t) ? t.replace(/(\d{2})(?=\d)/g, '$1 ') : t);
+/** Libellé d'une transition proposée dans le menu « ⋯ ». */
+const VERS: Partial<Record<StatutReservation, string>> = { arrivee: 'Client arrivé', installee: 'Installer', terminee: 'Terminer', absente: 'Client absent', confirmee: 'Rouvrir' };
 
 /**
- * Carte d'une réservation, pensée pour le plein service : un geste principal en gros (48 px),
+ * Carte d'une réservation, pensée pour le plein service : le geste du moment en gros (48 px),
  * le reste dans « ⋯ ». Chaque changement est immédiat et se défait pendant 5 s depuis la notification.
  */
 function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, conflits }: { r: Reservation } & PropsCartes) {
   const { notifier, retirer } = useRetours();
   const [menu, setMenu] = useState(false);
   const [placer, setPlacer] = useState(false);
-  const table = r.tableId ? tables.find((t) => t.id === r.tableId) : undefined;
-  const enConflit = conflits.has(r.id);
-  const annulee = r.statut === 'annulee';
+  const [annuler, setAnnuler] = useState(false);
+  const [motif, setMotif] = useState('');
+  const final = FINAL(r);
   const nouvelle = r.origine === 'en-ligne' && !r.vueLe;
-  const Origine = r.origine === 'en-ligne' ? Globe : Phone;
+  const { label: origineLabel, Icone: Origine } = ORIGINES[r.origine];
   const { principale, secondaire } = actionsCarte(r, maintenant);
   const suivi = r.telephone ? stats[normaliserTelephone(r.telephone)] : undefined;
+  const nomsTables = (r.tableIds ?? []).map((id) => tables.find((t) => t.id === id)?.nom ?? id).join(' + ');
+  const enConflit = conflits.has(r.id);
+  const autres = transitionsDe(r.statut).filter((s) => s !== 'annulee' && VERS[s] && !(s === 'installee' && !r.tableIds?.length));
 
-  const changer = async (statut: StatutReservation) => {
+  const changer = async (statut: StatutReservation, options: { motif?: string } = {}) => {
     setMenu(false);
+    if (statut === 'installee' && !r.tableIds?.length) {
+      setPlacer(true); // installer sans table : on choisit d'abord la table (« Placer et installer »)
+      return;
+    }
     const avant = r.statut;
     try {
-      await services.reservations.changerStatut(r.id, statut);
+      await services.reservations.changerStatut(r.id, statut, options);
     } catch (e) {
       notifier({ type: 'alerte', titre: 'Action impossible', texte: e instanceof Error ? e.message : String(e) });
       return;
@@ -217,9 +337,7 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
         label: 'Annuler',
         onClick: () => {
           retirer(id);
-          services.reservations.changerStatut(r.id, avant).catch((e: unknown) =>
-            notifier({ type: 'alerte', titre: 'Retour impossible', texte: e instanceof Error ? e.message : String(e) }),
-          );
+          services.reservations.revenir(r.id, avant).catch((e: unknown) => notifier({ type: 'alerte', titre: 'Retour impossible', texte: e instanceof Error ? e.message : String(e) }));
         },
       },
     });
@@ -234,6 +352,12 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
           Appeler
         </a>
       );
+    if (a === 'placer')
+      return (
+        <Bouton key={a} variante={variante} taille="l" icone={<Armchair className="size-5" aria-hidden />} className="flex-1" onClick={() => setPlacer(true)}>
+          Placer
+        </Bouton>
+      );
     const { label, Icone, statut } = ACTIONS[a];
     return (
       <Bouton key={a} variante={variante} taille="l" icone={<Icone className="size-5" aria-hidden />} className="flex-1" onClick={() => void changer(statut)}>
@@ -247,13 +371,15 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
       <Ellipsis className="size-5" aria-hidden />
     </Bouton>
   );
+  const depuis =
+    r.statut === 'installee' ? `installée à ${heureDe(r.installeeLe)}` : r.statut === 'arrivee' ? `arrivée à ${heureDe(r.arriveeLe)}` : r.statut === 'terminee' && r.termineeLe ? `terminée à ${heureDe(r.termineeLe)}` : '';
 
   return (
-    <div className={cn('rounded-card bg-surface p-3 shadow-card ring-1 ring-inset', nouvelle ? 'ring-prune/40' : 'ring-line', annulee && 'opacity-70')}>
+    <div className={cn('rounded-card bg-surface p-3 shadow-card ring-1 ring-inset', nouvelle ? 'ring-prune/40' : 'ring-line', final && 'opacity-75')}>
       <div className="flex items-start gap-3">
-        <span className={cn('tabular w-12 shrink-0 pt-0.5 text-[0.9375rem] font-semibold', annulee && 'line-through')}>{r.heure}</span>
+        <span className={cn('tabular w-12 shrink-0 pt-0.5 text-[0.9375rem] font-semibold', r.statut === 'annulee' && 'line-through')}>{r.heure}</span>
         <div className="min-w-0 flex-1">
-          <p className={cn('flex flex-wrap items-center gap-x-2 font-semibold', annulee && 'line-through')}>
+          <p className={cn('flex flex-wrap items-center gap-x-2 font-semibold', r.statut === 'annulee' && 'line-through')}>
             {r.telephone ? (
               <button type="button" onClick={() => onFiche(r.telephone)} className="-my-1 rounded-field py-1 text-left underline decoration-line-strong underline-offset-4 hover:decoration-prune">
                 {r.nom}
@@ -262,25 +388,26 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
               r.nom
             )}
             <span className="tabular font-normal text-muted">{r.personnes} pers.</span>
-            {table && <span className="font-medium text-prune">{table.nom}</span>}
+            {nomsTables ? <span className="font-medium text-prune">{nomsTables}</span> : occupante(r) && <span className="text-sm font-medium text-ambre">À placer</span>}
           </p>
           {enConflit && (
             <p className="flex items-center gap-1 text-sm font-semibold text-brique">
               <AlertTriangle className="size-4" aria-hidden />
-              {table?.nom ?? 'Table'} déjà prise à cette heure
+              Table déjà prise à cette heure
             </p>
           )}
           {suivi && (suivi.visites > 0 || suivi.noShows > 0) && (
             <p className="text-sm">
               {suivi.visites > 0 && <span className="text-olive">{pluriel(suivi.visites, 'visite')}</span>}
               {suivi.visites > 0 && suivi.noShows > 0 && <span className="text-muted"> · </span>}
-              {suivi.noShows > 0 && <span className="font-medium text-brique">{pluriel(suivi.noShows, 'no-show')}</span>}
+              {suivi.noShows > 0 && <span className="font-medium text-brique">{pluriel(suivi.noShows, 'absence')}</span>}
             </p>
           )}
-          <p className="flex items-center gap-1.5 text-sm text-muted">
+          <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
             <Origine className="size-3.5 shrink-0" aria-hidden />
-            <span className="sr-only">{r.origine === 'en-ligne' ? 'Réservée en ligne' : 'Réservée par téléphone'}</span>
-            <span className="tabular">{telAffiche(r.telephone)}</span>
+            <span className="sr-only">{origineLabel}</span>
+            <span className="tabular whitespace-nowrap">{r.telephone ? telAffiche(r.telephone) : origineLabel}</span>
+            {depuis && <span className="whitespace-nowrap">· {depuis}</span>}
           </p>
           {r.email && (
             <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
@@ -288,11 +415,12 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
               <span className="truncate">{r.email}</span>
             </p>
           )}
-          {r.note &&<p className="mt-1 text-sm text-craie">« {r.note} »</p>}
+          {r.note && <p className="mt-1 text-sm text-craie">« {r.note} »</p>}
+          {r.statut === 'annulee' && r.motifAnnulation && <p className="mt-1 text-sm text-muted">Motif : {r.motifAnnulation}</p>}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {nouvelle && <Badge ton="marque">Nouvelle</Badge>}
-          <Badge ton={STATUTS[r.statut].ton}>{STATUTS[r.statut].label}</Badge>
+          <Badge ton={TONS[r.statut]}>{LIBELLES_STATUT[r.statut]}</Badge>
           {!principale && !secondaire && plus}
         </div>
       </div>
@@ -304,13 +432,19 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
         </div>
       )}
 
-      <Feuille ouverte={menu} onFermer={() => setMenu(false)} surtitre={`${r.heure} · ${r.personnes} pers.`} titre={r.nom}>
+      <Feuille
+        ouverte={menu}
+        onFermer={() => {
+          setMenu(false);
+          setAnnuler(false);
+        }}
+        surtitre={`${r.heure} · ${r.personnes} pers. · ${LIBELLES_STATUT[r.statut]}`}
+        titre={r.nom}
+      >
         <div className="flex flex-col gap-2">
           {r.email && (
             <p className="mb-1 text-sm text-muted">
-              {r.consentementLe
-                ? `Accepte de recevoir nos nouvelles par e-mail (depuis le ${new Date(r.consentementLe).toLocaleDateString('fr-FR')}).`
-                : 'N’a pas accepté de recevoir nos nouvelles par e-mail.'}
+              {r.consentementLe ? `Accepte de recevoir nos nouvelles par e-mail (depuis le ${new Date(r.consentementLe).toLocaleDateString('fr-FR')}).` : 'N’a pas accepté de recevoir nos nouvelles par e-mail.'}
             </p>
           )}
           {r.telephone && (
@@ -319,7 +453,7 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
               Appeler le {telAffiche(r.telephone)}
             </a>
           )}
-          {!annulee && r.statut !== 'no-show' && (
+          {occupante(r) && (
             <Bouton
               variante="secondaire"
               taille="l"
@@ -329,28 +463,48 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
                 setPlacer(true);
               }}
             >
-              {table ? `Changer de table (${table.nom})` : 'Choisir une table'}
+              {nomsTables ? `Changer de table (${nomsTables})` : 'Choisir une table'}
             </Bouton>
           )}
-          {r.statut !== 'venue' && !annulee && (
-            <Bouton variante="secondaire" taille="l" plein onClick={() => void changer('venue')}>
-              Marquer arrivée
+          {autres.map((s) => (
+            <Bouton key={s} variante="secondaire" taille="l" plein onClick={() => void changer(s)}>
+              {VERS[s]}
             </Bouton>
-          )}
-          {r.statut !== 'no-show' && !annulee && (
-            <Bouton variante="secondaire" taille="l" plein onClick={() => void changer('no-show')}>
-              Marquer no-show
-            </Bouton>
-          )}
-          {r.statut !== 'confirmee' && (
-            <Bouton variante="secondaire" taille="l" plein onClick={() => void changer('confirmee')}>
-              {annulee ? 'Rétablir la réservation' : 'Remettre à confirmée'}
-            </Bouton>
-          )}
-          {!annulee && (
-            <Bouton variante="danger" taille="l" plein className="mt-2" onClick={() => void changer('annulee')}>
-              Annuler la réservation
-            </Bouton>
+          ))}
+          {transitionsDe(r.statut).includes('annulee') &&
+            (annuler ? (
+              <div className="mt-2 space-y-2 rounded-field bg-brique-soft p-3">
+                <label htmlFor={`motif-${r.id}`} className="block text-sm font-semibold text-brique">
+                  Motif <span className="font-normal">(facultatif)</span>
+                </label>
+                <input id={`motif-${r.id}`} value={motif} maxLength={120} onChange={(e) => setMotif(e.target.value)} placeholder="Le client a appelé, empêchement…" className={champ} />
+                <div className="flex gap-2">
+                  <Bouton variante="secondaire" taille="l" className="flex-1" onClick={() => setAnnuler(false)}>
+                    Garder
+                  </Bouton>
+                  <Bouton variante="danger" taille="l" className="flex-1" onClick={() => void changer('annulee', { motif }).then(() => setAnnuler(false))}>
+                    Annuler la réservation
+                  </Bouton>
+                </div>
+              </div>
+            ) : (
+              <Bouton variante="danger" taille="l" plein className="mt-2" onClick={() => setAnnuler(true)}>
+                Annuler la réservation
+              </Bouton>
+            ))}
+          {final && <p className="text-sm text-muted">Réservation {LIBELLES_STATUT[r.statut].toLowerCase()} : elle ne peut plus changer d’état.</p>}
+          {!!r.historique?.length && (
+            <details className="mt-3 rounded-field ring-1 ring-inset ring-line">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center px-3 text-sm font-semibold text-muted">Historique ({r.historique.length})</summary>
+              <ol className="space-y-1 px-3 pb-3 text-sm">
+                {[...r.historique].reverse().map((h, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span className="tabular shrink-0 text-muted">{heureDe(h.a)}</span>
+                    <span>{h.texte}</span>
+                  </li>
+                ))}
+              </ol>
+            </details>
           )}
         </div>
       </Feuille>

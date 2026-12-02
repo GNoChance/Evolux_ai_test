@@ -93,6 +93,8 @@ export interface ReservationsService {
   /** Client sans réservation, installé tout de suite sur une table libre, pendant un service. */
   passage(p: { personnes: number; nom?: string; tableId: Id }, maintenant?: Date): Promise<Reservation>;
   marquerVues(ids: Id[], maintenant?: Date): Promise<void>;
+  /** Réservations en ligne que l'équipe n'a pas encore vues (pastille de l'onglet). */
+  nombreNonVues(): Promise<number>;
 }
 export interface ClientsService {
   /** Toutes les fiches, la plus récemment venue d'abord. */
@@ -508,6 +510,9 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         await tx.done;
         signaler();
         return r;
+      },
+      async nombreNonVues() {
+        return (await (await db()).getAll('reservations')).filter((r) => r.origine === 'en-ligne' && !r.vueLe).length;
       },
       async marquerVues(ids, maintenant = new Date()) {
         if (!ids.length) return;

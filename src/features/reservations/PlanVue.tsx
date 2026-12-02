@@ -4,14 +4,13 @@
  */
 import { useState } from 'react';
 import { AlertTriangle, Users } from 'lucide-react';
-import { etatTable } from '@/data/plan';
+import { etatTable, occupante } from '@/data/plan';
 import { creneauxDuService, serviceDe } from '@/data/reservations';
 import { jourDe } from '@/data/rules';
 import type { Heure, Jour, Reservation, Service, TableSalle } from '@/data/schemas';
 import { Badge, Bouton, cn, Segmente, TitreSection } from '@/design/ui';
 import { PlacerFeuille } from './PlacerFeuille';
 
-const active = (r: Reservation) => r.statut === 'confirmee' || r.statut === 'venue';
 const enMinutes = (h: Heure) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3));
 
 /** Créneau affiché au départ : celui en cours aujourd'hui, sinon le soir à 20:00. */
@@ -30,7 +29,7 @@ export function PlanVue({ jour, maintenant, duJour, tables }: { jour: Jour; main
   const [aPlacer, setAPlacer] = useState<Reservation | null>(null);
   const { service, heure } = creneau;
   const heures = creneauxDuService(service);
-  const sansTable = duJour.filter((r) => r.service === service && active(r) && !r.tableId).sort((a, b) => a.heure.localeCompare(b.heure));
+  const sansTable = duJour.filter((r) => r.service === service && occupante(r) && !r.tableIds?.length).sort((a, b) => a.heure.localeCompare(b.heure));
   // La feuille suit la version à jour de la réservation (après un placement ailleurs, par exemple).
   const enCours = aPlacer ? (duJour.find((r) => r.id === aPlacer.id) ?? null) : null;
 

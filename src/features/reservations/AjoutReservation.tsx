@@ -1,13 +1,13 @@
 /** Feuille « Ajouter » : réservation prise au téléphone par l'équipe (règles assouplies). */
 import { useEffect, useId, useState } from 'react';
 import { AlertTriangle, UserCheck } from 'lucide-react';
-import { normaliserTelephone, REGLES } from '@/data/reservations';
+import { doublonDe, normaliserTelephone, REGLES } from '@/data/reservations';
 import { jourDe } from '@/data/rules';
-import type { Heure, Jour } from '@/data/schemas';
+import type { Heure, Jour, Reservation } from '@/data/schemas';
 import { services } from '@/data/services';
 import { useData } from '@/data/useData';
 import { Feuille } from '@/design/Feuille';
-import { Bouton } from '@/design/ui';
+import { Bouton, Segmente } from '@/design/ui';
 import { pluriel } from './FicheClient';
 import { useRetours } from '@/pwa/Ticket';
 import { champ, ChampPersonnes, ChampsCoordonnees, COORDONNEES_VIDES, GrilleCreneaux, type Coordonnees } from './champs';
@@ -24,6 +24,8 @@ export function AjoutReservation({ ouverte, onFermer, jourInitial }: { ouverte: 
   const [coord, setCoord] = useState<Coordonnees>(VIDE);
   const [envoi, setEnvoi] = useState(false);
   const [erreur, setErreur] = useState('');
+  const [origine, setOrigine] = useState<'telephone' | 'sur-place'>('telephone');
+  const [doublon, setDoublon] = useState<Reservation | null>(null);
 
   // Chaque ouverture repart d'une feuille vierge, sur le jour affiché dans l'onglet.
   useEffect(() => {
@@ -33,7 +35,11 @@ export function AjoutReservation({ ouverte, onFermer, jourInitial }: { ouverte: 
     setHeure(null);
     setCoord(VIDE);
     setErreur('');
+    setOrigine('telephone');
+    setDoublon(null);
   }, [ouverte, jourInitial, auj]);
+  // Un doublon signalé ne vaut que pour la saisie qui l'a déclenché.
+  useEffect(() => setDoublon(null), [jour, heure, coord.telephone]);
 
   const { data: creneaux } = useData(() => services.reservations.disponibilites(jour, personnes, 'telephone'), [jour, personnes]);
   const choisi = creneaux?.find((c) => c.heure === heure);
@@ -45,12 +51,19 @@ export function AjoutReservation({ ouverte, onFermer, jourInitial }: { ouverte: 
   const dejaRepris = !!connu && coord.nom.trim() === connu.nom && (!connu.email || coord.email.trim() === connu.email);
   const reprendre = () => connu && setCoord({ ...coord, nom: connu.nom, email: coord.email.trim() || connu.email || '' });
 
-  const enregistrer = async () => {
+  const enregistrer = async (malgreDoublon = false) => {
     if (!heure || envoi) return;
     setEnvoi(true);
     setErreur('');
     try {
-      await services.reservations.reserver({ jour, heure, personnes, ...coord, origine: 'telephone' });
+      const demande = { jour, heure, personnes, ...coord, origine };
+      // Comme le logiciel Evolux-AI : un même numéro déjà réservé sur ce service, on prévient avant d'enregistrer.
+      const deja = malgreDoublon ? null : doublonDe(demande, await services.reservations.duJour(jour));
+      if (deja) {
+        setDoublon(deja);
+        return;
+      }
+      await services.reservations.reserver(demande);
       onFermer();
       notifier({ type: 'valide', titre: 'Réservation ajoutée', texte: `${coord.nom.trim()}, ${personnes} pers. à ${heure}` });
     } catch (e) {
@@ -65,17 +78,42 @@ export function AjoutReservation({ ouverte, onFermer, jourInitial }: { ouverte: 
       ouverte={ouverte}
       onFermer={onFermer}
       titre="Nouvelle réservation"
-      surtitre="Par téléphone"
+      surtitre={origine === 'telephone' ? 'Par téléphone' : 'Sur place'}
       pied={
         <div className="space-y-2">
           <p role="alert" className="min-h-5 text-sm font-medium text-brique">{erreur}</p>
-          <Bouton plein taille="l" disabled={!heure || !coord.nom.trim() || !coord.telephone.trim() || envoi} onClick={() => void enregistrer()}>
-            {envoi ? 'Enregistrement…' : 'Enregistrer la réservation'}
-          </Bouton>
+          {doublon ? (
+            <div className="space-y-2 rounded-field bg-orange-soft p-3">
+              <p role="alert" className="text-sm font-medium text-ambre">
+                Ce client a déjà une réservation à {doublon.heure} ({doublon.nom}, {doublon.personnes} pers.).
+              </p>
+              <div className="flex gap-2">
+                <Bouton variante="secondaire" taille="l" className="flex-1" onClick={() => setDoublon(null)}>
+                  Corriger
+                </Bouton>
+                <Bouton taille="l" className="flex-1" disabled={envoi} onClick={() => void enregistrer(true)}>
+                  Enregistrer quand même
+                </Bouton>
+              </div>
+            </div>
+          ) : (
+            <Bouton plein taille="l" disabled={!heure || !coord.nom.trim() || !coord.telephone.trim() || envoi} onClick={() => void enregistrer()}>
+              {envoi ? 'Enregistrement…' : 'Enregistrer la réservation'}
+            </Bouton>
+          )}
         </div>
       }
     >
       <div className="space-y-5 pt-2">
+        <Segmente<'telephone' | 'sur-place'>
+          label="Source"
+          valeur={origine}
+          onChange={setOrigine}
+          options={[
+            { valeur: 'telephone', label: 'Téléphone' },
+            { valeur: 'sur-place', label: 'Sur place' },
+          ]}
+        />
         <div className="space-y-1.5">
           <label htmlFor={`${id}-jour`} className="block text-[0.8125rem] font-semibold text-muted">Date</label>
           <input
@@ -112,7 +150,7 @@ export function AjoutReservation({ ouverte, onFermer, jourInitial }: { ouverte: 
                 <UserCheck className="mt-0.5 size-4 shrink-0 text-prune" aria-hidden />
                 <p className="min-w-0 flex-1">
                   <span className="font-semibold">Client connu : {connu.nom}</span> · {pluriel(connu.visites, 'visite')}
-                  {connu.noShows > 0 && <span className="font-medium text-brique"> · {pluriel(connu.noShows, 'no-show')}</span>}
+                  {connu.noShows > 0 && <span className="font-medium text-brique"> · {pluriel(connu.noShows, 'absence')}</span>}
                   {connu.consentementLe && <span> · accepte déjà nos nouvelles</span>}
                   {connu.notes && <span className="block text-craie">« {connu.notes} »</span>}
                 </p>

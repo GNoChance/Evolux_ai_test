@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { surNouvelleReservation } from '@/data/services';
+import { bip, sonActive } from '@/pwa/son';
 import { useRetours } from '@/pwa/Ticket';
 import { jourCourt } from './champs';
 
@@ -11,6 +12,7 @@ export function AlerteReservations() {
   useEffect(
     () =>
       surNouvelleReservation((r) => {
+        if (sonActive()) bip();
         const id = notifier({
           type: 'nouveau',
           titre: 'Nouvelle réservation',
@@ -19,7 +21,7 @@ export function AlerteReservations() {
             label: 'Voir',
             onClick: () => {
               retirer(id);
-              navigate(`/reservations?jour=${r.jour}`);
+              navigate(`/reservations?jour=${r.jour}&service=${r.service}`);
             },
           },
         });
