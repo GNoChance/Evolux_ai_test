@@ -177,6 +177,11 @@ Tous les écrans sont dans l'application existante, avec les mêmes composants e
   - quatre chiffres : chiffre d'affaires TTC (hors brouillons et annulations), couverts, ticket moyen par couvert et annulations, dont les pertes avec leur valeur ;
   - le **temps de préparation moyen** par poste, de l'envoi jusqu'à « Prêt ». Il est en vert sous l'objectif de 10 minutes, en brique au-delà ;
   - le **top 5 des ventes**, par quantité, avec le CA de chaque article.
+- **Lien avec la page Chiffres** : **Libérer la table** ajoute automatiquement l'addition (total TTC des lignes dues) et les couverts au CA du jour. Tout se fait dans la même transaction que la clôture, et une table ne peut être clôturée qu'une fois, donc jamais comptée deux fois.
+  - **Créneau** : une table ouverte avant 16 h compte pour le midi, après pour le soir.
+  - **Jour** : celui de l'ouverture, même si le service passe minuit.
+  - **Mises à jour** : Chiffres et Accueil se mettent à jour seuls.
+  - **Correction manuelle** : la saisie reste possible pour corriger l'écart avec la caisse. Elle affiche la part déjà venue du Service (« Déjà inclus : X € »), pour ne pas la compter deux fois. Règles `ajouterVenteService` et `creneauService`, testées.
 - **Calcul** : la règle pure `recapService`, testée dans `rules.test.ts`, s'applique aux commandes ouvertes ce jour-là, qu'elles soient clôturées ou non. Le récap est marqué « provisoire » tant que des tables sont encore ouvertes.
 
 ## 3. Cas du service réel
@@ -275,7 +280,7 @@ Code : types dans `src/data/schemas.ts`, règles pures (disponibilité, suggesti
 - **Backend temps réel** (Supabase) : une base partagée entre toutes les tablettes et écrans, au lieu d'IndexedDB local. L'interface `Services` est déjà faite pour accueillir une autre implémentation sans toucher aux écrans.
 - **Hors-ligne complet** avec file d'envoi : rejouer les commandes saisies sans réseau, avec résolution des conflits (deux tablettes sur la même table).
 - **Synchro entre appareils** : la V1 synchronise les onglets d'un même navigateur (BroadcastChannel), pas des appareils différents.
-- **Addition** : split d'addition, encaissement, moyens de paiement, TVA.
+- **Addition** : split d'addition, encaissement, moyens de paiement, TVA. Le CA de la page Chiffres vient déjà des tables libérées, mais sans moyen de paiement ni remise.
 - **Identité du serveur** : « qui a fait quoi » dans l'historique (aujourd'hui seulement le poste : Salle, Bar, Cuisine).
 - **Disponibilité plus fine** : tenir compte du panier en cours et des commandes déjà envoyées de la même table.
 - **Carte** : écran de gestion (prix, recettes, options, disponibilité manuelle), allergènes imposés par article, modificateurs (sans, supplément).

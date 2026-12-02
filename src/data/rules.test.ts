@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Commande, Creneau, LigneCommande, Pointage, PointControle, Releve } from './schemas';
-import { commandesDuJour, recapService } from './rules';
+import { ajouterVenteService, commandesDuJour, creneauService, recapService } from './rules';
 import {
   ajouterJours, dureeMinutes, etatControle, joursAvantDlc, jourDe, jourSaisissable, lundiDe,
   niveauStock, remplissage, statutPresence,
@@ -302,5 +302,26 @@ describe('recapService', () => {
   it('ne garde que les commandes du jour', () => {
     const hier = commande({ ouverteA: new Date(2026, 11, 1, 20, 0).toISOString() });
     expect(commandesDuJour([...commandes, hier], '2026-12-02')).toHaveLength(3);
+  });
+});
+
+describe('ajouterVenteService', () => {
+  const base = { jour: '2026-12-02', objectif: 3000, couverts: 2 };
+  it("crée le jour s'il n'existe pas", () => {
+    const v = ajouterVenteService(undefined, { ...base, montant: 41.5, creneau: 'soir' });
+    expect(v).toMatchObject({ jour: '2026-12-02', objectif: 3000, midi: 0, soir: 41.5, montant: 41.5, couvertsMidi: 0, couvertsSoir: 2, depuisService: 41.5 });
+  });
+  it("ajoute au créneau sans toucher à l'autre ni à l'objectif", () => {
+    const avant = { jour: '2026-12-02', objectif: 2800, midi: 1000, soir: 200, montant: 1200, couvertsMidi: 40, couvertsSoir: 6, saisiLe: 'x' };
+    const v = ajouterVenteService(avant, { ...base, montant: 30.25, creneau: 'midi' });
+    expect(v).toMatchObject({ objectif: 2800, midi: 1030.25, soir: 200, montant: 1230.25, couvertsMidi: 42, couvertsSoir: 6, saisiLe: 'x', depuisService: 30.25 });
+  });
+  it('jour sans détail midi/soir : le montant connu est conservé', () => {
+    const v = ajouterVenteService({ jour: '2026-12-02', objectif: 3000, montant: 500 }, { ...base, montant: 20, creneau: 'soir' });
+    expect(v.montant).toBe(520);
+  });
+  it('bascule midi / soir à 16 h', () => {
+    expect(creneauService(new Date(2026, 11, 2, 15, 59))).toBe('midi');
+    expect(creneauService(new Date(2026, 11, 2, 16, 0))).toBe('soir');
   });
 });

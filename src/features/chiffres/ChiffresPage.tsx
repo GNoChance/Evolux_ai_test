@@ -293,9 +293,11 @@ function SaisirCA({ jour: jourInitial, auj, onFermer }: { jour: string | null; a
   const [champs, setChamps] = useState({ midi: '', soir: '', couvertsMidi: '', couvertsSoir: '' });
   const [cle, setCle] = useState<string | null>(null);
   const [erreur, setErreur] = useState('');
+  const [depuisService, setDepuisService] = useState(0);
 
   const charger = async (j: string) => {
     const [v] = await services.ventes.periode(j, j);
+    setDepuisService(v?.depuisService ?? 0);
     const f = (n: number | undefined) => (n ? String(n).replace('.', ',') : '');
     setChamps({ midi: f(v?.midi), soir: f(v?.soir), couvertsMidi: f(v?.couvertsMidi), couvertsSoir: f(v?.couvertsSoir) });
   };
@@ -362,6 +364,11 @@ function SaisirCA({ jour: jourInitial, auj, onFermer }: { jour: string | null; a
           {champ('couvertsMidi', 'Couverts midi', 'couv.', 'numeric')}
           {champ('couvertsSoir', 'Couverts soir', 'couv.', 'numeric')}
         </div>
+        {depuisService > 0 && (
+          <p className="rounded-field bg-olive-soft px-3 py-2 text-sm text-olive">
+            Déjà inclus : {euros(depuisService)} venant des tables libérées en Service. Corrige seulement l'écart avec la caisse.
+          </p>
+        )}
         <p className="text-sm text-muted">Montants TTC lus sur la caisse. Une nouvelle saisie remplace la précédente pour ce jour.</p>
         {erreur && <p role="alert" className="text-sm font-medium text-brique">{erreur}</p>}
       </form>

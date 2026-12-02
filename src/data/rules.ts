@@ -571,3 +571,32 @@ export function recapService(commandes: Commande[], nbTop = 5): RecapService {
     montantPertes: arrondi2(perdues.reduce((s, l) => s + l.prix * l.quantite, 0)),
   };
 }
+
+// ─── Service → Chiffres ───
+/** Une table ouverte avant cette heure compte pour le midi, après pour le soir. */
+export const HEURE_BASCULE_SOIR = 16;
+
+export const creneauService = (ouverteA: Date): 'midi' | 'soir' => (ouverteA.getHours() < HEURE_BASCULE_SOIR ? 'midi' : 'soir');
+
+/** Ajoute l'addition d'une table libérée au CA du jour (midi ou soir) sans toucher au reste de la saisie. */
+export function ajouterVenteService(
+  avant: VenteJour | undefined,
+  a: { jour: Jour; objectif: number; montant: number; couverts: number; creneau: 'midi' | 'soir' },
+): VenteJour {
+  // Jour sans détail midi/soir : le montant déjà connu reste compté au midi pour ne rien perdre.
+  const midi = avant?.midi ?? (avant && avant.soir === undefined ? avant.montant : 0);
+  const soir = avant?.soir ?? 0;
+  const v: VenteJour = {
+    ...avant,
+    jour: a.jour,
+    objectif: avant?.objectif ?? a.objectif,
+    midi: arrondi2(midi + (a.creneau === 'midi' ? a.montant : 0)),
+    soir: arrondi2(soir + (a.creneau === 'soir' ? a.montant : 0)),
+    couvertsMidi: (avant?.couvertsMidi ?? 0) + (a.creneau === 'midi' ? a.couverts : 0),
+    couvertsSoir: (avant?.couvertsSoir ?? 0) + (a.creneau === 'soir' ? a.couverts : 0),
+    depuisService: arrondi2((avant?.depuisService ?? 0) + a.montant),
+    montant: 0,
+  };
+  v.montant = arrondi2((v.midi ?? 0) + (v.soir ?? 0));
+  return v;
+}

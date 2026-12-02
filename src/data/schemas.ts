@@ -150,6 +150,8 @@ export interface VenteJour {
   couvertsMidi?: number;
   couvertsSoir?: number;
   saisiLe?: string; // ISO, dernière saisie manuelle
+  /** Part du montant venue automatiquement des tables libérées en Service, € TTC. */
+  depuisService?: number;
 }
 
 export interface SaisieCA {

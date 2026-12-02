@@ -3,7 +3,7 @@
  * on écrit une autre implémentation de `Services` sans toucher aux composants.
  */
 import { ouvrirDB, type DB } from './db';
-import { commandesDuJour, dateDe, jourDe, lundiDe, ajouterJours, vagueParDefaut } from './rules';
+import { ajouterVenteService, commandesDuJour, creneauService, dateDe, jourDe, totalCommande, lundiDe, ajouterJours, vagueParDefaut } from './rules';
 import type { Article, Commande, Creneau, Employe, Id, IngredientRecette, Jour, LigneCommande, Livraison, MotifPerte, MouvementStock, PointControle, Pointage, PosteProduction, Produit, Releve, SaisieCA, TableSalle, Vague, VenteJour } from './schemas';
 import { OBJECTIFS_SEMAINE } from './seed';
 import { appliquerMouvement, arrondi3, type TxJournal } from './journal';
@@ -283,6 +283,7 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
           couvertsMidi: Math.round(s.couvertsMidi),
           couvertsSoir: Math.round(s.couvertsSoir),
           saisiLe: maintenant.toISOString(),
+          depuisService: avant?.depuisService,
         });
         signaler();
       },
@@ -501,11 +502,25 @@ function commandeLocale(db: () => Promise<DB>): CommandeService {
       signaler();
     },
     async cloturer(commandeId, maintenant = new Date()) {
-      await muter(commandeId, (c) => {
-        if (c.lignes.some((l) => ACTIVES.includes(l.statut))) throw new Error('Il reste des lignes en cours sur cette table.');
-        c.clotureeA = maintenant.toISOString();
-        trace(c, 'Salle', 'Table libérée', maintenant);
-      });
+      // Une seule transaction : la table est libérée ET son addition entre dans le CA du jour (page Chiffres), ou rien.
+      const d = await db();
+      const tx = d.transaction(['commandes', 'ventes'], 'readwrite');
+      const c = await tx.objectStore('commandes').get(commandeId);
+      if (!c) throw new Error('Commande introuvable');
+      if (c.clotureeA) throw new Error('Commande déjà clôturée');
+      if (c.lignes.some((l) => ACTIVES.includes(l.statut))) throw new Error('Il reste des lignes en cours sur cette table.');
+      c.clotureeA = maintenant.toISOString();
+      trace(c, 'Salle', 'Table libérée', maintenant);
+      const montant = totalCommande(c.lignes);
+      if (montant > 0) {
+        const ouverte = new Date(c.ouverteA);
+        const jour = jourDe(ouverte); // un service qui passe minuit reste sur son jour d'ouverture
+        const avant = await tx.objectStore('ventes').get(jour);
+        await tx.objectStore('ventes').put(ajouterVenteService(avant, { jour, objectif: objectifDu(jour), montant, couverts: c.couverts, creneau: creneauService(ouverte) }));
+      }
+      await tx.objectStore('commandes').put(c);
+      await tx.done;
+      signaler();
     },
     async ticketsPoste(poste, maintenant = new Date()) {
       const d = await db();

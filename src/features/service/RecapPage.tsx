@@ -48,6 +48,8 @@ export function RecapPage() {
             />
           </div>
 
+          <p className="text-sm text-muted">Chaque table libérée ajoute son addition et ses couverts au CA du jour de la page Chiffres.</p>
+
           <section className="space-y-3" aria-labelledby="titre-delais">
             <TitreSection id="titre-delais" apres={<span className="text-sm text-muted">objectif : moins de {RETARD_TICKET_MIN} min</span>}>Temps de préparation</TitreSection>
             <div className="grid gap-3 desk:grid-cols-2">

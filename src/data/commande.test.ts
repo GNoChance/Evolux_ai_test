@@ -208,6 +208,31 @@ describe('routage et cycle de vie', () => {
     await s.commande.cloturer(id);
     expect(await s.commande.deTable('t-1')).toBeUndefined();
   });
+  it("libérer la table ajoute son addition et ses couverts au CA du jour (page Chiffres)", async () => {
+    const id = await table();
+    const ouverte = new Date((await s.commande.deTable('t-1'))!.ouverteA);
+    const jour = `${ouverte.getFullYear()}-${String(ouverte.getMonth() + 1).padStart(2, '0')}-${String(ouverte.getDate()).padStart(2, '0')}`;
+    const avant = (await s.ventes.periode(jour, jour))[0]!;
+    const l = await s.commande.ajouterLigne(id, { articleId: 'a-eau', quantite: 2 });
+    await s.commande.envoyer(id);
+    await s.commande.avancer(id, l.id, 'prete');
+    await s.commande.avancer(id, l.id, 'servie');
+    const du = (await s.commande.deTable('t-1'))!.lignes[0]!.prix * 2;
+    await s.commande.cloturer(id);
+    const apres = (await s.ventes.periode(jour, jour))[0]!;
+    expect(apres.montant).toBeCloseTo(avant.montant + du, 2);
+    expect((apres.couvertsMidi ?? 0) + (apres.couvertsSoir ?? 0)).toBe((avant.couvertsMidi ?? 0) + (avant.couvertsSoir ?? 0) + 2);
+    expect(apres.depuisService).toBeCloseTo(du, 2);
+    await expect(s.commande.cloturer(id)).rejects.toThrow(); // jamais compté deux fois
+    expect((await s.ventes.periode(jour, jour))[0]!.montant).toBeCloseTo(apres.montant, 2);
+  });
+  it("une table sans rien d'envoyé ne touche pas au CA", async () => {
+    const id = await table();
+    const jour = (await s.commande.deTable('t-1'))!.ouverteA.slice(0, 10);
+    const avant = await s.ventes.periode(jour, jour);
+    await s.commande.cloturer(id);
+    expect(await s.ventes.periode(jour, jour)).toEqual(avant);
+  });
   it('garde une trace horodatée', async () => {
     const id = await table();
     await s.commande.ajouterLigne(id, { articleId: 'a-eau', quantite: 1 });
