@@ -66,7 +66,7 @@ Every build publishes `version.json` (`{ commit, construitLe }`), so you can tel
 npm run verif:demo                                # production: served commit = origin/main, key addresses, full booking journey (headless Chromium)
 npm run verif:demo -- http://localhost:4173       # a local build (after npm run build && npm run preview)
 npm run verif:demo -- <url> --attendu <commit>    # also fail if the site does not serve this commit
-npm run attendre:deploiement -- <commit> [url]    # wait until the site serves this commit (6 min max)
+npm run attendre:deploiement -- <commit> [url]    # wait until the site serves this commit, read twice in a row (6 min max)
 ```
 
 The first time, install the browser once: `npx playwright install chromium`. `verif:demo` exits 0 (ready), 1 (not ready, screenshots in `verif-demo-out/`) or 2 (missing prerequisite). It never uses real credentials, and its test booking lives only in its throwaway browser.

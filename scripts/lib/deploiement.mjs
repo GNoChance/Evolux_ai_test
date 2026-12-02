@@ -26,16 +26,19 @@ export async function lireVersionEnLigne(adresse, fetchFn = fetch) {
 
 /**
  * @param {{
- *   lire: () => Promise<string>, attendu: string, intervalleMs: number, delaiMaxMs: number,
+ *   lire: () => Promise<string>, attendu: string, intervalleMs: number, delaiMaxMs: number, confirmations?: number,
  *   dormir?: (ms: number) => Promise<void>, maintenant?: () => number,
  *   surEssai?: (e: { essai: number, vu: string | null, erreur: string | null }) => void,
  * }} options
  * @returns {Promise<{ ok: boolean, vu: string | null, essais: number }>}
  */
-export async function attendreVersion({ lire, attendu, intervalleMs, delaiMaxMs, dormir = (ms) => new Promise((r) => setTimeout(r, ms)), maintenant = Date.now, surEssai = () => {} }) {
+export async function attendreVersion({ lire, attendu, intervalleMs, delaiMaxMs, confirmations = 2, dormir = (ms) => new Promise((r) => setTimeout(r, ms)), maintenant = Date.now, surEssai = () => {} }) {
   const debut = maintenant();
   let vu = null;
   let essais = 0;
+  // Juste après la bascule, tous les serveurs de Vercel ne servent pas encore le nouveau commit :
+  // on ne conclut qu'après `confirmations` lectures de suite du bon commit.
+  let deSuite = 0;
   for (;;) {
     essais++;
     let erreur = null;
@@ -45,7 +48,8 @@ export async function attendreVersion({ lire, attendu, intervalleMs, delaiMaxMs,
       erreur = e instanceof Error ? e.message : String(e);
     }
     surEssai({ essai: essais, vu: erreur ? null : vu, erreur });
-    if (!erreur && memeCommit(vu, attendu)) return { ok: true, vu, essais };
+    deSuite = !erreur && memeCommit(vu, attendu) ? deSuite + 1 : 0;
+    if (deSuite >= confirmations) return { ok: true, vu, essais };
     if (maintenant() - debut >= delaiMaxMs) return { ok: false, vu, essais };
     await dormir(intervalleMs);
   }

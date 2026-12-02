@@ -21,7 +21,7 @@ Envoyer `main` sur GitHub **déploie la production** (https://evolux-ai-test.ver
 3. **Résumé** : la liste `git log --oneline origin/main..HEAD`.
 4. **Confirmation** (AskUserQuestion) : « Envoyer ces N commits en production sur evolux-ai-test.vercel.app ? » — options « Oui, mettre en ligne » / « Non ». Autre chose que oui → s'arrêter.
 5. **Envoi** : `git push origin main` ; refus du serveur → s'arrêter (jamais `--force`). Noter `git rev-parse HEAD`.
-6. **Attente** : `npm run attendre:deploiement -- <commit>` (sonde `version.json`, 6 min max). Échec → « pas encore en ligne », donner le dernier commit vu et le lien du déploiement (`gh api repos/{owner}/{repo}/commits/<commit>/statuses` si `gh` est là).
+6. **Attente** : `npm run attendre:deploiement -- <commit>` (sonde `version.json` toutes les 10 s, conclut après deux lectures de suite du commit, 6 min max). Échec → « pas encore en ligne », donner le dernier commit vu et le lien du déploiement (`gh api repos/{owner}/{repo}/commits/<commit>/statuses` si `gh` est là).
 7. **Vérification** : appliquer `/verif-demo` sur la production.
 
 ## Compte rendu (5 lignes max)
