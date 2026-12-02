@@ -16,6 +16,7 @@ import { PlanningPage } from './features/planning/PlanningPage';
 import { HaccpPage } from './features/haccp/HaccpPage';
 import { ConnexionPage } from './features/connexion/ConnexionPage';
 import { ChiffresPage } from './features/chiffres/ChiffresPage';
+import { ReserverPage } from './features/reserver/ReserverPage';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -23,6 +24,7 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <Routes>
           <Route path="connexion" element={<ConnexionPage />} />
+          <Route path="reserver" element={<ReserverPage />} />
           <Route element={<AppShell />}>
             <Route index element={<AccueilPage />} />
             <Route path="stock" element={<StockPage />} />
