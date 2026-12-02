@@ -3,9 +3,10 @@
  * Une réservation posée sur une ou plusieurs tables les occupe DUREE_TABLE_MIN minutes à partir de son heure.
  * Pas de placement automatique : l'équipe choisit, l'app montre ce qui est libre et ce qui se chevauche.
  */
+import { REGLES } from './reservations';
 import type { Heure, Jour, Reservation, TableSalle } from './schemas';
 
-export const DUREE_TABLE_MIN = 105; // 1 h 45
+export const DUREE_TABLE_MIN = REGLES.dureeTableMinutes; // 1 h 45
 
 const enMinutes = (h: Heure) => {
   const [hh, mm] = h.split(':').map(Number) as [number, number];

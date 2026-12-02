@@ -15,7 +15,9 @@ export function PlacerFeuille({ r, tables, duJour, onFermer }: { r: Reservation 
   const { notifier } = useRetours();
   const [choix, setChoix] = useState<string[]>([]);
   const [envoi, setEnvoi] = useState(false);
-  useEffect(() => setChoix(r?.tableIds ?? []), [r?.id, r?.tableIds]);
+  // Repart des tables enregistrées à l'ouverture ou si elles changent vraiment (pas à chaque relecture).
+  const enregistrees = r?.tableIds?.join(',') ?? '';
+  useEffect(() => setChoix(enregistrees ? enregistrees.split(',') : []), [r?.id, enregistrees]);
 
   const libres = r ? tablesLibresPour(r, tables, duJour) : [];
   // Ses propres tables restent dans la liste (on peut les garder ou en ajouter).

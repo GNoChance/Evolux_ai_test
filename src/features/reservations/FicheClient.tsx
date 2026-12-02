@@ -141,7 +141,7 @@ function Contenu({ fiche, onFermer }: { fiche: FicheClient; onFermer: () => void
               <span className="tabular">
                 {jourCourt(r.jour)} · {r.heure} · {r.personnes} pers.
               </span>
-              <Badge ton={STATUT[r.statut].ton}>{STATUT[r.statut].label}</Badge>
+              <Badge ton={STATUT[r.statut]?.ton ?? 'neutre'}>{STATUT[r.statut]?.label ?? r.statut}</Badge>
             </li>
           ))}
         </ul>

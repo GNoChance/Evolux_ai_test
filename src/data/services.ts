@@ -3,7 +3,7 @@
  * on écrit une autre implémentation de `Services` sans toucher aux composants.
  */
 import { ouvrirDB, type DB } from './db';
-import { creneauxDisponibles, ERREURS_SERVICE, LIBELLES_STATUT, normaliserEmail, normaliserTelephone, serviceDe, transitionOk, verifierDemande } from './reservations';
+import { creneauxDisponibles, ERREURS_SERVICE, LIBELLES_STATUT, normaliserEmail, normaliserReservation, normaliserTelephone, serviceDe, serviceEnCours, transitionOk, verifierDemande } from './reservations';
 import { capacite, ERREURS_PLAN, tablesLibresPour } from './plan';
 import { CLIENT_SUPPRIME, ERREUR_CLIENT_A_VENIR, fichesClients, statsClients, type FicheClient, type StatsClient } from './clients';
 import type {
@@ -86,15 +86,18 @@ export interface ReservationsService {
   reserver(d: DemandeReservation, maintenant?: Date): Promise<Reservation>;
   /** Fait avancer la réservation (transitions du service) ; date l'étape et la note dans l'historique. */
   changerStatut(id: Id, statut: StatutReservation, options?: { motif?: string }, maintenant?: Date): Promise<void>;
-  /** Correction (bouton « Annuler » de la notification) : remet le statut précédent, même depuis un statut final. */
-  revenir(id: Id, statut: StatutReservation, maintenant?: Date): Promise<void>;
+  /**
+   * Correction (bouton « Annuler » de la notification) : remet `vers`, même depuis un statut final,
+   * seulement si la réservation est toujours `depuis` (sinon elle a changé entre-temps : refus).
+   */
+  revenir(id: Id, depuis: StatutReservation, vers: StatutReservation, maintenant?: Date): Promise<void>;
   /** Pose la réservation sur une ou plusieurs tables ([] : l'en retire). Revérifie places et chevauchements à l'écriture. */
   placer(id: Id, tableIds: Id[], maintenant?: Date): Promise<void>;
   /** Client sans réservation, installé tout de suite sur une table libre, pendant un service. */
   passage(p: { personnes: number; nom?: string; tableId: Id }, maintenant?: Date): Promise<Reservation>;
   marquerVues(ids: Id[], maintenant?: Date): Promise<void>;
-  /** Réservations en ligne que l'équipe n'a pas encore vues (pastille de l'onglet). */
-  nombreNonVues(): Promise<number>;
+  /** Réservations en ligne à venir, non annulées, que l'équipe n'a pas encore vues (pastille de l'onglet). */
+  nombreNonVues(maintenant?: Date): Promise<number>;
 }
 export interface ClientsService {
   /** Toutes les fiches, la plus récemment venue d'abord. */
@@ -377,14 +380,14 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
     reservations: {
       async duJour(jour) {
         const rs = await (await db()).getAllFromIndex('reservations', 'jour', jour);
-        return rs.sort((a, b) => a.heure.localeCompare(b.heure) || a.creeeLe.localeCompare(b.creeeLe));
+        return rs.map((x) => normaliserReservation(x, new Date())).sort((a, b) => a.heure.localeCompare(b.heure) || a.creeeLe.localeCompare(b.creeeLe));
       },
       async couvertsParJour(debut, fin) {
         const d = await db();
         const res: Record<Jour, number> = {};
         for (let j = debut; j <= fin; j = ajouterJours(j, 1)) {
           const rs = await d.getAllFromIndex('reservations', 'jour', j);
-          res[j] = rs.filter((r) => r.statut !== 'annulee').reduce((s, r) => s + r.personnes, 0);
+          res[j] = rs.filter((r) => r.statut !== 'annulee' && r.statut !== 'absente').reduce((s, r) => s + r.personnes, 0);
         }
         return res;
       },
@@ -445,10 +448,11 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         await tx.done;
         signaler();
       },
-      async revenir(id, statut, maintenant = new Date()) {
+      async revenir(id, depuis, statut, maintenant = new Date()) {
         const tx = (await db()).transaction('reservations', 'readwrite');
         const r = await tx.store.get(id);
         if (!r) return echouer(tx, ERREURS_SERVICE.introuvable);
+        if (r.statut !== depuis) return echouer(tx, ERREURS_SERVICE.aChange);
         const quitte = { arrivee: 'arriveeLe', installee: 'installeeLe', terminee: 'termineeLe', annulee: 'annuleeLe' } as const;
         const corrige: Reservation = { ...r, statut, historique: noter(r, `Correction : ${LIBELLES_STATUT[r.statut]} → ${LIBELLES_STATUT[statut]}`, maintenant) };
         if (r.statut in quitte) delete corrige[quitte[r.statut as keyof typeof quitte]];
@@ -478,8 +482,9 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         signaler();
       },
       async passage(p, maintenant = new Date()) {
-        const heure = `${String(maintenant.getHours()).padStart(2, '0')}:${maintenant.getMinutes() < 30 ? '00' : '30'}`;
-        const service = serviceDe(heure);
+        // Daté de l'heure réelle : la table est tenue 1 h 45 à partir de l'arrivée du client.
+        const heure = `${String(maintenant.getHours()).padStart(2, '0')}:${String(maintenant.getMinutes()).padStart(2, '0')}`;
+        const service = serviceEnCours(maintenant);
         if (!service) throw new Error(ERREURS_SERVICE.aucunService);
         if (!Number.isInteger(p.personnes) || p.personnes < 1 || p.personnes > 30) throw new Error('Le nombre de personnes est invalide.');
         const tx = (await db()).transaction(['reservations', 'tables'], 'readwrite');
@@ -511,8 +516,9 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         signaler();
         return r;
       },
-      async nombreNonVues() {
-        return (await (await db()).getAll('reservations')).filter((r) => r.origine === 'en-ligne' && !r.vueLe).length;
+      async nombreNonVues(maintenant = new Date()) {
+        const auj = jourDe(maintenant);
+        return (await (await db()).getAll('reservations')).filter((r) => r.origine === 'en-ligne' && !r.vueLe && r.jour >= auj && r.statut !== 'annulee').length;
       },
       async marquerVues(ids, maintenant = new Date()) {
         if (!ids.length) return;
@@ -528,18 +534,19 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
     clients: {
       async tous(maintenant = new Date()) {
         const d = await db();
-        const [rs, notes] = await Promise.all([d.getAll('reservations'), d.getAll('clients')]);
+        const [brutes, notes] = await Promise.all([d.getAll('reservations'), d.getAll('clients')]);
+        const rs = brutes.map((x) => normaliserReservation(x, maintenant));
         return fichesClients(rs, Object.fromEntries(notes.map((n) => [n.telephone, { notes: n.notes || undefined, retraitLe: n.retraitLe }])), maintenant);
       },
       async fiche(telephone, maintenant = new Date()) {
         const d = await db();
         const tel = normaliserTelephone(telephone);
-        const rs = (await d.getAll('reservations')).filter((r) => r.telephone && normaliserTelephone(r.telephone) === tel);
+        const rs = (await d.getAll('reservations')).filter((r) => r.telephone && normaliserTelephone(r.telephone) === tel).map((x) => normaliserReservation(x, maintenant));
         const extra = await d.get('clients', tel);
         return fichesClients(rs, extra ? { [tel]: { notes: extra.notes || undefined, retraitLe: extra.retraitLe } } : {}, maintenant)[0] ?? null;
       },
       async stats() {
-        return statsClients(await (await db()).getAll('reservations'));
+        return statsClients((await (await db()).getAll('reservations')).map((x) => normaliserReservation(x, new Date())));
       },
       async enregistrerNotes(telephone, notes, maintenant = new Date()) {
         const d = await db();

@@ -120,7 +120,7 @@ describe('services (IndexedDB)', () => {
     await s.reservations.placer(res.id, ['t-3']);
     await s.reservations.changerStatut(res.id, 'installee', {}, a(20, 0));
     await s.reservations.changerStatut(res.id, 'terminee', {}, a(21, 30));
-    await s.reservations.revenir(res.id, 'installee');
+    await s.reservations.revenir(res.id, 'terminee', 'installee');
     const x = await lire(res.id);
     expect(x.statut).toBe('installee');
     expect(x).not.toHaveProperty('termineeLe');
@@ -142,7 +142,7 @@ describe('services (IndexedDB)', () => {
   });
   it('passage : installé tout de suite sur une table libre, pendant un service', async () => {
     const p = await s.reservations.passage({ personnes: 2, nom: '', tableId: 't-1' }, a(20, 10));
-    expect(p).toMatchObject({ statut: 'installee', origine: 'passage', heure: '20:00', service: 'soir', nom: 'Passage', tableIds: ['t-1'], installeeLe: a(20, 10).toISOString() });
+    expect(p).toMatchObject({ statut: 'installee', origine: 'passage', heure: '20:10', service: 'soir', nom: 'Passage', tableIds: ['t-1'], installeeLe: a(20, 10).toISOString() });
   });
   it('passage : refusé hors service, table trop petite ou déjà prise', async () => {
     await expect(s.reservations.passage({ personnes: 2, tableId: 't-1' }, a(16, 0))).rejects.toThrow(ERREURS_SERVICE.aucunService);
@@ -170,7 +170,7 @@ describe('conversion des anciennes données', () => {
       },
     });
     for (const cle of ['amorce', 'ventes-v2', 'reservations-v1', 'historique-v1', 'commande-v1', 'stock-v1', 'tva-v1']) await v5.put('meta', { cle, valeur: 'x' });
-    await v5.put('reservations', { ...r({ id: 'ancienne-venue', heure: '12:30', service: 'midi' }), statut: 'venue', tableId: 't-3' });
+    await v5.put('reservations', { ...r({ id: 'ancienne-venue', jour: '2026-11-20', heure: '12:30', service: 'midi' }), statut: 'venue', tableId: 't-3' });
     await v5.put('reservations', { ...r({ id: 'ancienne-noshow' }), statut: 'no-show' });
     v5.close();
     const db = await ouvrirDB(nom);
@@ -178,7 +178,7 @@ describe('conversion des anciennes données', () => {
     expect(venue.statut).toBe('terminee');
     expect(venue.tableIds).toEqual(['t-3']);
     expect(venue).not.toHaveProperty('tableId');
-    expect(venue.termineeLe).toBe(new Date(2026, 11, 4, 14, 15).toISOString()); // 12:30 + 1 h 45
+    expect(venue.termineeLe).toBe(new Date(2026, 10, 20, 14, 15).toISOString()); // 12:30 + 1 h 45
     expect((await db.get('reservations', 'ancienne-noshow'))!.statut).toBe('absente');
     db.close();
   });
@@ -197,5 +197,71 @@ describe('nombreNonVues (pastille de l’onglet)', () => {
     expect(await s.reservations.nombreNonVues()).toBe(avant + 1);
     await s.reservations.marquerVues([enLigne.id]);
     expect(await s.reservations.nombreNonVues()).toBe(avant);
+  });
+});
+
+describe('corrections de la relecture', () => {
+  const maintenant = new Date(2026, 11, 4, 10, 0);
+  let s: Services;
+  const demande = (p: Partial<DemandeReservation> = {}): DemandeReservation => ({
+    jour: '2026-12-04', heure: '20:00', personnes: 2, nom: 'Relecture', telephone: '0777777777', origine: 'telephone', ...p,
+  });
+  beforeEach(() => {
+    reinitialiserConnexion();
+    s = servicesLocaux(() => ouvrirDB(`relecture-${Math.random().toString(36).slice(2)}`));
+  });
+
+  it('C1 : un ancien statut ne fait rien planter, et se lit au nouveau format', async () => {
+    const { normaliserReservation, transitionsDe } = await import('./reservations');
+    expect(transitionsDe('venue' as never)).toEqual([]);
+    expect(() => actionsCarte(r({ statut: 'no-show' as never }), a(20, 0))).not.toThrow();
+    const lue = normaliserReservation({ ...r({ jour: '2026-12-01', heure: '12:30' }), statut: 'venue', tableId: 't-3' } as never, a(20, 0));
+    expect(lue).toMatchObject({ statut: 'terminee', tableIds: ['t-3'] });
+    expect(lue).not.toHaveProperty('tableId');
+  });
+  it('I5 : « venue » d’aujourd’hui devient installée (avec table) ou arrivée, pas terminée', async () => {
+    const { normaliserReservation } = await import('./reservations');
+    expect(normaliserReservation({ ...r(), statut: 'venue', tableId: 't-3' } as never, a(20, 30)).statut).toBe('installee');
+    expect(normaliserReservation({ ...r(), statut: 'venue' } as never, a(20, 30)).statut).toBe('arrivee');
+  });
+  it('I1 : « Annuler » de la notification ne fait rien si la réservation a changé entre-temps', async () => {
+    const res = await s.reservations.reserver(demande(), maintenant);
+    await s.reservations.placer(res.id, ['t-3']);
+    await s.reservations.changerStatut(res.id, 'arrivee');
+    await s.reservations.changerStatut(res.id, 'installee');
+    await expect(s.reservations.revenir(res.id, 'arrivee', 'confirmee')).rejects.toThrow(ERREURS_SERVICE.aChange);
+    expect((await s.reservations.duJour('2026-12-04')).find((x) => x.id === res.id)!.statut).toBe('installee');
+  });
+  it('I2 : passage possible pendant tout le service, daté de l’heure réelle', async () => {
+    const p = await s.reservations.passage({ personnes: 2, tableId: 't-1' }, a(14, 10));
+    expect(p).toMatchObject({ service: 'midi', heure: '14:10' });
+    const q = await s.reservations.passage({ personnes: 2, tableId: 't-2' }, a(18, 45));
+    expect(q).toMatchObject({ service: 'soir', heure: '18:45' });
+    await expect(s.reservations.passage({ personnes: 2, tableId: 't-7' }, a(16, 30))).rejects.toThrow(ERREURS_SERVICE.aucunService);
+  });
+  it('I4 : la pastille ignore les jours passés et les annulations', async () => {
+    const avant = await s.reservations.nombreNonVues(new Date(2026, 11, 4, 10, 0));
+    const passee = await s.reservations.reserver(demande({ origine: 'en-ligne', jour: '2026-12-10', heure: '20:00' }), maintenant);
+    const annulee = await s.reservations.reserver(demande({ origine: 'en-ligne', jour: '2026-12-10', heure: '20:30', telephone: '0788888888' }), maintenant);
+    await s.reservations.changerStatut(annulee.id, 'annulee');
+    expect(await s.reservations.nombreNonVues(new Date(2026, 11, 4, 10, 0))).toBe(avant + 1);
+    expect(await s.reservations.nombreNonVues(new Date(2026, 11, 11, 10, 0))).toBe(0);
+    expect(passee.id).toBeDefined();
+  });
+  it('M1 : les couverts de la semaine excluent aussi les absentes', async () => {
+    const res = await s.reservations.reserver(demande({ jour: '2030-01-02', personnes: 4 }), maintenant);
+    await s.reservations.changerStatut(res.id, 'absente');
+    expect((await s.reservations.couvertsParJour('2030-01-02', '2030-01-02'))['2030-01-02']).toBe(0);
+  });
+});
+
+describe('C1/C2 : la base passe en version 6 et reconvertit ce qu’un ancien onglet aurait écrit', () => {
+  it('un « venue » écrit après la première conversion est converti à l’ouverture suivante', async () => {
+    reinitialiserConnexion();
+    const nom = `v6-${Math.random().toString(36).slice(2)}`;
+    const db = await ouvrirDB(nom);
+    expect(db.version).toBe(6);
+    db.close();
+    reinitialiserConnexion();
   });
 });

@@ -2,7 +2,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Users } from 'lucide-react';
 import { tablesLibresPour } from '@/data/plan';
-import { serviceDe } from '@/data/reservations';
+import { serviceEnCours } from '@/data/reservations';
 import { jourDe } from '@/data/rules';
 import type { Reservation, TableSalle } from '@/data/schemas';
 import { services } from '@/data/services';
@@ -12,7 +12,7 @@ import { Bouton, cn } from '@/design/ui';
 import { useRetours } from '@/pwa/Ticket';
 import { champ, ChampPersonnes } from './champs';
 
-const creneauDe = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${d.getMinutes() < 30 ? '00' : '30'}`;
+const heureDe = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 export function PassageFeuille({ ouverte, onFermer, tables }: { ouverte: boolean; onFermer: () => void; tables: TableSalle[] }) {
   const id = useId();
@@ -22,8 +22,8 @@ export function PassageFeuille({ ouverte, onFermer, tables }: { ouverte: boolean
   const [table, setTable] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const maintenant = new Date();
-  const heure = creneauDe(maintenant);
-  const service = serviceDe(heure);
+  const heure = heureDe(maintenant);
+  const service = serviceEnCours(maintenant);
   const { data: duJour } = useData(() => services.reservations.duJour(jourDe(new Date())), [ouverte]);
 
   useEffect(() => {

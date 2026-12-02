@@ -14,6 +14,8 @@ export const REGLES = {
   delaiMinutes: 60,
   // « No-show » ne se propose qu'une fois ce retard dépassé : avant, le client est juste en retard.
   noShowApresMinutes: 15,
+  // Une réservation tient sa ou ses tables 1 h 45 (plan de table, passage, conversion des anciennes données).
+  dureeTableMinutes: 105,
 } as const;
 
 export const SERVICES: Service[] = ['midi', 'soir'];
@@ -142,14 +144,48 @@ const TRANSITIONS: Record<StatutReservation, StatutReservation[]> = {
   terminee: [],
   annulee: [],
 };
-export const transitionOk = (de: StatutReservation, vers: StatutReservation) => TRANSITIONS[de].includes(vers);
-export const transitionsDe = (de: StatutReservation) => [...TRANSITIONS[de]];
+// Défensif : un statut inconnu (ancienne version de l'app) n'a aucune transition, sans planter.
+export const transitionOk = (de: StatutReservation, vers: StatutReservation) => (TRANSITIONS[de] ?? []).includes(vers);
+export const transitionsDe = (de: StatutReservation) => [...(TRANSITIONS[de] ?? [])];
+
+/**
+ * Lecture tolérante des réservations écrites par une version précédente de l'app :
+ * « venue » → terminée si le repas est fini, sinon installée (avec table) ou arrivée ;
+ * « no-show » → absente ; tableId → tableIds. Une réservation déjà au format actuel est rendue telle quelle.
+ */
+export function normaliserReservation(brute: Reservation, maintenant: Date): Reservation {
+  const { tableId, ...r } = brute as Reservation & { tableId?: string };
+  const statut = r.statut as string;
+  if (statut !== 'venue' && statut !== 'no-show' && !tableId) return brute;
+  const lue: Reservation = { ...r, ...(tableId && !r.tableIds?.length ? { tableIds: [tableId] } : {}) };
+  if (statut === 'no-show') lue.statut = 'absente';
+  if (statut === 'venue') {
+    const fin = dateDe(r.jour, r.heure).getTime() + REGLES.dureeTableMinutes * 60_000;
+    if (fin <= maintenant.getTime()) Object.assign(lue, { statut: 'terminee', termineeLe: new Date(fin).toISOString() });
+    else lue.statut = lue.tableIds?.length ? 'installee' : 'arrivee';
+  }
+  return lue;
+}
+
+/**
+ * Service en cours pour un passage : de 30 min avant le premier créneau jusqu'à la fin du dernier repas
+ * (dernier créneau + durée d'une table). Hors de ces plages, pas de passage.
+ */
+export function serviceEnCours(maintenant: Date): Service | null {
+  const m = maintenant.getHours() * 60 + maintenant.getMinutes();
+  for (const service of SERVICES) {
+    const { debut, fin } = REGLES.services[service];
+    if (m >= enMinutes(debut) - 30 && m < enMinutes(fin) + REGLES.dureeTableMinutes) return service;
+  }
+  return null;
+}
 
 export const ERREURS_SERVICE = {
   introuvable: 'Cette réservation n’existe plus.',
   transition: 'Ce changement d’état n’est pas possible pour cette réservation.',
   tableRequise: 'Choisis une table avant d’installer ces clients.',
   aucunService: 'Aucun service en cours : un passage ne peut être installé que pendant le service.',
+  aChange: 'Cette réservation a changé entre-temps : rien n’a été annulé.',
 } as const;
 
 export type ActionCarte = 'arriver' | 'installer' | 'terminer' | 'placer' | 'rouvrir' | 'appeler' | 'absente';

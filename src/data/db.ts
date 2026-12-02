@@ -1,8 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Article, Commande, Creneau, Employe, Livraison, MouvementStock, PointControle, Pointage, Produit, Releve, Reservation, TableSalle, VenteJour } from './schemas';
 import { FOURNISSEUR_A_DEFINIR } from './schemas';
-import { DUREE_TABLE_MIN } from './plan';
-import { dateDe } from './rules';
+import { normaliserReservation } from './reservations';
 import { genererCarte, genererDemo, genererHistorique, genererReservations, genererTables, genererVentes, rattacherDemo } from './seed';
 
 interface EvoluxDB extends DBSchema {
@@ -28,11 +27,13 @@ export type Magasin = Exclude<keyof EvoluxDB, 'meta'>;
 export type DB = IDBPDatabase<EvoluxDB>;
 
 /**
- * v1 socle · v2 réservations · v3 prise de commande · v4 journal de stock · v5 notes clients.
+ * v1 socle · v2 réservations · v3 prise de commande · v4 journal de stock · v5 notes clients ·
+ * v6 statuts du service (sans nouvelle table : la montée de version force chaque ancien onglet à se recharger
+ *    avant que la conversion des anciens statuts ne repasse, pour qu'aucun n'écrive plus « venue » ensuite).
  * Les réservations (en production en v2) et la prise de commande (branche à part, en v2-v3)
  * ont été écrites en parallèle : un navigateur peut arriver de l'une ou l'autre.
  */
-const VERSION = 5;
+const VERSION = 6;
 let dbPromise: Promise<DB> | null = null;
 
 // ─── Montée de version bloquée par un autre onglet resté sur l'ancienne version ───
@@ -118,7 +119,7 @@ async function premierAmorcage(db: DB) {
     tx.objectStore('meta').put({ cle: 'ventes-v2', valeur: maintenant }),
     tx.objectStore('meta').put({ cle: 'reservations-v1', valeur: maintenant }),
     tx.objectStore('meta').put({ cle: 'historique-v1', valeur: maintenant }),
-    tx.objectStore('meta').put({ cle: 'statuts-v2', valeur: maintenant }),
+    tx.objectStore('meta').put({ cle: 'statuts-v3', valeur: maintenant }),
   ]);
   await tx.done;
 }
@@ -170,19 +171,15 @@ async function completerHistorique(db: DB) {
  * venue → terminée (datée de la fin prévue du repas), no-show → absente, tableId → tableIds. Une seule fois.
  */
 async function convertirStatuts(db: DB) {
-  if (await db.get('meta', 'statuts-v2')) return;
+  if (await db.get('meta', 'statuts-v3')) return;
   const tx = db.transaction(['reservations', 'meta'], 'readwrite');
   const magasin = tx.objectStore('reservations');
+  const maintenant = new Date();
   for (const ancienne of await magasin.getAll()) {
-    const { tableId, ...r } = ancienne as Reservation & { tableId?: string; statut: string };
-    const statut = r.statut as string;
-    if (statut !== 'venue' && statut !== 'no-show' && !tableId) continue;
-    const convertie: Reservation = { ...r, ...(tableId && !r.tableIds ? { tableIds: [tableId] } : {}) };
-    if (statut === 'venue') Object.assign(convertie, { statut: 'terminee', termineeLe: new Date(dateDe(r.jour, r.heure).getTime() + DUREE_TABLE_MIN * 60_000).toISOString() });
-    if (statut === 'no-show') convertie.statut = 'absente';
-    await magasin.put(convertie);
+    const lue = normaliserReservation(ancienne, maintenant);
+    if (lue !== ancienne) await magasin.put(lue);
   }
-  await tx.objectStore('meta').put({ cle: 'statuts-v2', valeur: new Date().toISOString() });
+  await tx.objectStore('meta').put({ cle: 'statuts-v3', valeur: maintenant.toISOString() });
   await tx.done;
 }
 

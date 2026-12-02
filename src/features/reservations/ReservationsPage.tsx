@@ -309,7 +309,7 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
   const [motif, setMotif] = useState('');
   const final = FINAL(r);
   const nouvelle = r.origine === 'en-ligne' && !r.vueLe;
-  const { label: origineLabel, Icone: Origine } = ORIGINES[r.origine];
+  const { label: origineLabel, Icone: Origine } = ORIGINES[r.origine] ?? ORIGINES.telephone;
   const { principale, secondaire } = actionsCarte(r, maintenant);
   const suivi = r.telephone ? stats[normaliserTelephone(r.telephone)] : undefined;
   const nomsTables = (r.tableIds ?? []).map((id) => tables.find((t) => t.id === id)?.nom ?? id).join(' + ');
@@ -337,7 +337,7 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
         label: 'Annuler',
         onClick: () => {
           retirer(id);
-          services.reservations.revenir(r.id, avant).catch((e: unknown) => notifier({ type: 'alerte', titre: 'Retour impossible', texte: e instanceof Error ? e.message : String(e) }));
+          services.reservations.revenir(r.id, statut, avant).catch((e: unknown) => notifier({ type: 'alerte', titre: 'Retour impossible', texte: e instanceof Error ? e.message : String(e) }));
         },
       },
     });
@@ -420,7 +420,7 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {nouvelle && <Badge ton="marque">Nouvelle</Badge>}
-          <Badge ton={TONS[r.statut]}>{LIBELLES_STATUT[r.statut]}</Badge>
+          <Badge ton={TONS[r.statut] ?? 'neutre'}>{LIBELLES_STATUT[r.statut] ?? r.statut}</Badge>
           {!principale && !secondaire && plus}
         </div>
       </div>
@@ -438,7 +438,7 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
           setMenu(false);
           setAnnuler(false);
         }}
-        surtitre={`${r.heure} · ${r.personnes} pers. · ${LIBELLES_STATUT[r.statut]}`}
+        surtitre={`${r.heure} · ${r.personnes} pers. · ${LIBELLES_STATUT[r.statut] ?? r.statut}`}
         titre={r.nom}
       >
         <div className="flex flex-col gap-2">
@@ -492,7 +492,7 @@ function CarteReservation({ r, maintenant, stats, onFiche, tables, duJour, confl
                 Annuler la réservation
               </Bouton>
             ))}
-          {final && <p className="text-sm text-muted">Réservation {LIBELLES_STATUT[r.statut].toLowerCase()} : elle ne peut plus changer d’état.</p>}
+          {final && <p className="text-sm text-muted">Réservation {(LIBELLES_STATUT[r.statut] ?? r.statut).toLowerCase()} : elle ne peut plus changer d’état.</p>}
           {!!r.historique?.length && (
             <details className="mt-3 rounded-field ring-1 ring-inset ring-line">
               <summary className="flex min-h-11 cursor-pointer list-none items-center px-3 text-sm font-semibold text-muted">Historique ({r.historique.length})</summary>
