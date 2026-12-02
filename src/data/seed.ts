@@ -3,8 +3,9 @@
  * Les dates sont calculées à partir d'aujourd'hui pour que la démo reste vivante.
  * Aucun nom de client réel.
  */
-import { ajouterJours, jourDe, lundiDe } from './rules';
-import type { Creneau, Employe, Livraison, PointControle, Pointage, Produit, Releve, VenteJour } from './schemas';
+import { ajouterJours, dateDe, jourDe, lundiDe } from './rules';
+import { creneauxDuService, SERVICES } from './reservations';
+import type { Creneau, Employe, Livraison, PointControle, Pointage, Produit, Releve, Reservation, VenteJour } from './schemas';
 
 export const ETABLISSEMENT = { nom: 'Le Comptoir', initiales: 'LC' };
 
@@ -116,8 +117,9 @@ export function genererDemo(maintenant: Date) {
   }
 
   const ventes = genererVentes(maintenant);
+  const reservations = genererReservations(maintenant);
 
-  return { produits, employes, creneaux, pointages, livraisons, points, releves, ventes };
+  return { produits, employes, creneaux, pointages, livraisons, points, releves, ventes, reservations };
 }
 
 /** Objectif de CA par jour de la semaine (lundi = 0). */
@@ -162,4 +164,43 @@ export function genererVentes(maintenant: Date, nbJours = 400): VenteJour[] {
     });
   }
   return ventes;
+}
+
+const NOMS_CLIENTS = ['Martin', 'Bernard', 'Lefèvre', 'Garnier', 'Rousseau', 'Faure', 'Mercier', 'Blanchard', 'Gauthier', 'Perrin', 'Morel', 'Chevalier', 'Roux', 'Fontaine'];
+const NOTES = ['Allergie fruits à coque', 'Anniversaire', 'Poussette', 'Table au calme si possible'];
+
+/** Réservations de démo d'aujourd'hui à J+6 : noms inventés, déjà vues, sous 70 % de la capacité. */
+export function genererReservations(maintenant: Date): Reservation[] {
+  const auj = jourDe(maintenant);
+  const reservations: Reservation[] = [];
+  let k = 0;
+  for (let i = 0; i < 7; i++) {
+    const jour = ajouterJours(auj, i);
+    for (const service of SERVICES) {
+      const heures = creneauxDuService(service);
+      const nb = 3 + Math.floor(bruit(`n${service}${jour}`) * 4); // 3 à 6
+      for (let x = 0; x < nb; x++) {
+        const graine = `${jour}${service}${x}`;
+        const heure = heures[Math.floor(bruit(`h${graine}`) * heures.length)]!;
+        const passee = dateDe(jour, heure).getTime() < maintenant.getTime();
+        const note = bruit(`no${graine}`) < 0.2 ? NOTES[Math.floor(bruit(`nt${graine}`) * NOTES.length)] : undefined;
+        k++;
+        reservations.push({
+          id: `r-demo-${jour}-${service}-${x}`,
+          jour,
+          heure,
+          service,
+          personnes: 2 + Math.floor(bruit(`p${graine}`) * 3), // 2 à 4
+          nom: NOMS_CLIENTS[k % NOMS_CLIENTS.length]!,
+          telephone: `06000000${String(k % 100).padStart(2, '0')}`,
+          ...(note ? { note } : {}),
+          statut: passee ? 'venue' : 'confirmee',
+          origine: bruit(`o${graine}`) < 0.6 ? 'en-ligne' : 'telephone',
+          creeeLe: new Date(maintenant.getTime() - (i + 2) * 86_400_000).toISOString(),
+          vueLe: new Date(maintenant.getTime() - (i + 1) * 86_400_000).toISOString(),
+        });
+      }
+    }
+  }
+  return reservations;
 }
