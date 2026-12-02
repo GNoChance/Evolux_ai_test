@@ -55,3 +55,27 @@ Booking rules (constants in `src/data/reservations.ts`): lunch 12:00–13:30 and
 Limit: a booking only exists in the browser where it was made. Moving to Supabase is the next step to take bookings from a phone.
 
 On Windows, run `npm test` and `npm run dev` from a path with an upper-case drive letter (`C:\…`): from a lower-case `c:\…` path, Vite and Vitest load some modules twice.
+
+## Deploy and demo checks
+
+Every build publishes `version.json` (`{ commit, construitLe }`), so you can tell which commit a site really serves.
+
+```bash
+npm run verif:demo                                # production: version, key addresses, full booking journey (headless Chromium)
+npm run verif:demo -- http://localhost:4173       # a local build (after npm run build && npm run preview)
+npm run attendre:deploiement -- <commit> [url]    # wait until the site serves this commit (6 min max)
+```
+
+The first time, install the browser once: `npx playwright install chromium`. `verif:demo` exits 0 (ready), 1 (not ready, screenshots in `verif-demo-out/`) or 2 (missing prerequisite). It never uses real credentials, and its test booking lives only in its throwaway browser.
+
+## Claude Code tooling
+
+Versioned in `.claude/` and shared by the team. After pulling changes to it, restart Claude Code: agent definitions are loaded when a session starts.
+
+| | Use it to |
+|---|---|
+| `/deployer` | Put `main` online: checks, list of commits, **asks for confirmation**, push, wait for production to serve the commit, then `/verif-demo`. Only deploys `main`; never merges a branch on its own. |
+| `/verif-demo` | Ready / not ready verdict before showing Evolux, plus what to tell the presenter. |
+| `/brainstorm` | Product idea debate: `lead-tech-idees` proposes, `avocat-du-diable` critiques, top 3. |
+| `sonnet-dev` · `opus-expert` · `haiku-rapide` | Build code · hard bugs and architecture · small well-scoped tasks. |
+| `fable-createur` | UI copy, error messages, invented demo data, demo pages. |
