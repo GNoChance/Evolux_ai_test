@@ -106,6 +106,45 @@ export interface SaisieCA {
   couvertsSoir: number;
 }
 
+// ─── Réservations ───
+export type Service = 'midi' | 'soir';
+export type StatutReservation = 'confirmee' | 'annulee' | 'venue' | 'no-show';
+export type Origine = 'en-ligne' | 'telephone';
+
+export interface Reservation {
+  id: Id;
+  jour: Jour;
+  heure: Heure; // créneau choisi, ex. '20:00'
+  service: Service;
+  personnes: number;
+  nom: string;
+  telephone: string; // normalisé : chiffres, « + » initial éventuel
+  note?: string;
+  statut: StatutReservation;
+  origine: Origine;
+  creeeLe: string; // ISO
+  vueLe?: string; // ISO, première fois que l'équipe l'a vue
+}
+
+export interface DemandeReservation {
+  jour: Jour;
+  heure: Heure;
+  personnes: number;
+  nom: string;
+  telephone: string;
+  note?: string;
+  origine: Origine;
+}
+
+export interface CreneauDispo {
+  heure: Heure;
+  service: Service;
+  disponible: boolean;
+  couverts: number; // déjà réservés sur le service
+  capacite: number;
+  depasse: boolean; // couverts + personnes > capacité
+}
+
 export const ZONES: Record<Zone, string> = {
   'chambre-froide': 'Chambre froide',
   sec: 'Réserve sèche',

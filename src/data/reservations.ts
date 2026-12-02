@@ -1,0 +1,109 @@
+/** Règles de réservation pures (démo : constantes), testées dans reservations.test.ts. */
+import { ajouterJours, dateDe, jourDe } from './rules';
+import type { CreneauDispo, DemandeReservation, Heure, Jour, Origine, Reservation, Service } from './schemas';
+
+export const REGLES = {
+  services: {
+    midi: { debut: '12:00', fin: '13:30', capacite: 40 },
+    soir: { debut: '19:00', fin: '21:30', capacite: 60 },
+  },
+  pasMinutes: 30,
+  personnesMaxEnLigne: 8,
+  personnesMaxTelephone: 30,
+  joursAVenir: 30,
+  delaiMinutes: 60,
+} as const;
+
+export const SERVICES: Service[] = ['midi', 'soir'];
+
+export const ERREURS = {
+  nom: 'Le nom est obligatoire.',
+  telephone: 'Le numéro de téléphone doit contenir au moins 10 chiffres.',
+  personnesEnLigne: 'Pour plus de 8 personnes, appelez le restaurant.',
+  personnes: 'Le nombre de personnes est invalide.',
+  fenetre: "Les réservations en ligne sont ouvertes jusqu'à 30 jours à l'avance.",
+  passe: 'Ce créneau est déjà passé.',
+  creneau: "Ce créneau n'existe pas.",
+  complet: "Ce créneau n'est plus disponible.",
+} as const;
+
+const enMinutes = (h: Heure) => {
+  const [hh, mm] = h.split(':').map(Number) as [number, number];
+  return hh * 60 + mm;
+};
+const enHeure = (m: number): Heure => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+
+export function creneauxDuService(service: Service): Heure[] {
+  const { debut, fin } = REGLES.services[service];
+  const heures: Heure[] = [];
+  for (let m = enMinutes(debut); m <= enMinutes(fin); m += REGLES.pasMinutes) heures.push(enHeure(m));
+  return heures;
+}
+
+export function serviceDe(heure: Heure): Service | null {
+  return SERVICES.find((s) => creneauxDuService(s).includes(heure)) ?? null;
+}
+
+/** Couverts qui occupent le service : tout sauf les annulées. */
+export function couvertsReserves(reservations: Reservation[], jour: Jour, service: Service): number {
+  return reservations.filter((r) => r.jour === jour && r.service === service && r.statut !== 'annulee').reduce((s, r) => s + r.personnes, 0);
+}
+
+function personnesValides(personnes: number, origine: Origine): boolean {
+  const max = origine === 'en-ligne' ? REGLES.personnesMaxEnLigne : REGLES.personnesMaxTelephone;
+  return Number.isInteger(personnes) && personnes >= 1 && personnes <= max;
+}
+
+function jourOuvert(jour: Jour, maintenant: Date, origine: Origine): boolean {
+  const auj = jourDe(maintenant);
+  if (jour < auj) return false;
+  return origine === 'telephone' || jour <= ajouterJours(auj, REGLES.joursAVenir);
+}
+
+function assezTot(jour: Jour, heure: Heure, maintenant: Date): boolean {
+  return dateDe(jour, heure).getTime() >= maintenant.getTime() + REGLES.delaiMinutes * 60_000;
+}
+
+/**
+ * Créneaux d'un jour pour un groupe. En ligne : délai, fenêtre et capacité s'appliquent.
+ * Par téléphone : tout créneau d'un jour ≥ aujourd'hui est proposé, `depasse` signale le surbooking.
+ */
+export function creneauxDisponibles(jour: Jour, personnes: number, reservations: Reservation[], maintenant: Date, origine: Origine): CreneauDispo[] {
+  if (!personnesValides(personnes, origine) || !jourOuvert(jour, maintenant, origine)) return [];
+  return SERVICES.flatMap((service) => {
+    const capacite = REGLES.services[service].capacite;
+    const couverts = couvertsReserves(reservations, jour, service);
+    const depasse = couverts + personnes > capacite;
+    return creneauxDuService(service).map((heure) => ({
+      heure,
+      service,
+      couverts,
+      capacite,
+      depasse,
+      disponible: origine === 'telephone' || (!depasse && assezTot(jour, heure, maintenant)),
+    }));
+  });
+}
+
+export function normaliserTelephone(t: string): string {
+  const s = t.trim();
+  return (s.startsWith('+') ? '+' : '') + s.replace(/\D/g, '');
+}
+
+/** Message d'erreur affichable tel quel, ou `null` si la demande est acceptable. */
+export function verifierDemande(d: DemandeReservation, reservations: Reservation[], maintenant: Date): string | null {
+  if (!d.nom.trim()) return ERREURS.nom;
+  if (normaliserTelephone(d.telephone).replace('+', '').length < 10) return ERREURS.telephone;
+  if (!personnesValides(d.personnes, d.origine)) {
+    return d.origine === 'en-ligne' && Number.isInteger(d.personnes) && d.personnes > REGLES.personnesMaxEnLigne ? ERREURS.personnesEnLigne : ERREURS.personnes;
+  }
+  const service = serviceDe(d.heure);
+  if (!service) return ERREURS.creneau;
+  const auj = jourDe(maintenant);
+  if (d.jour < auj) return ERREURS.passe;
+  if (d.origine === 'telephone') return null;
+  if (d.jour > ajouterJours(auj, REGLES.joursAVenir)) return ERREURS.fenetre;
+  if (!assezTot(d.jour, d.heure, maintenant)) return ERREURS.passe;
+  if (couvertsReserves(reservations, d.jour, service) + d.personnes > REGLES.services[service].capacite) return ERREURS.complet;
+  return null;
+}
