@@ -3,7 +3,7 @@
  * on écrit une autre implémentation de `Services` sans toucher aux composants.
  */
 import { ouvrirDB, type DB } from './db';
-import { dateDe, jourDe, lundiDe, ajouterJours, vagueParDefaut } from './rules';
+import { commandesDuJour, dateDe, jourDe, lundiDe, ajouterJours, vagueParDefaut } from './rules';
 import type { Article, Commande, Creneau, Employe, Id, IngredientRecette, Jour, LigneCommande, Livraison, MotifPerte, MouvementStock, PointControle, Pointage, PosteProduction, Produit, Releve, SaisieCA, TableSalle, Vague, VenteJour } from './schemas';
 import { OBJECTIFS_SEMAINE } from './seed';
 import { appliquerMouvement, arrondi3, type TxJournal } from './journal';
@@ -99,6 +99,8 @@ export interface CommandeService {
   /** Libère la table quand plus rien n'est en cours. */
   cloturer(commandeId: Id, maintenant?: Date): Promise<void>;
   ticketsPoste(poste: PosteProduction, maintenant?: Date): Promise<TicketPoste[]>;
+  /** Toutes les commandes ouvertes ce jour-là (clôturées ou non), pour le récap de fin de service. */
+  duJour(jour: Jour): Promise<Commande[]>;
 }
 
 export interface Services {
@@ -528,6 +530,9 @@ function commandeLocale(db: () => Promise<DB>): CommandeService {
         });
       }
       return tickets.sort((a, b) => a.depuis.localeCompare(b.depuis));
+    },
+    async duJour(jour) {
+      return commandesDuJour(await (await db()).getAll('commandes'), jour);
     },
   };
 }

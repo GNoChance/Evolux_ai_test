@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Creneau, Pointage, PointControle, Releve } from './schemas';
+import type { Commande, Creneau, LigneCommande, Pointage, PointControle, Releve } from './schemas';
+import { commandesDuJour, recapService } from './rules';
 import {
   ajouterJours, dureeMinutes, etatControle, joursAvantDlc, jourDe, jourSaisissable, lundiDe,
   niveauStock, remplissage, statutPresence,
@@ -242,5 +243,64 @@ describe('ordre du repas et premier envoi', () => {
   it('libellé explicite, boissons en premier', () => {
     expect(libelleEnvoi(['entree', 'boisson'])).toBe('Envoyer boissons + entrées');
     expect(libelleEnvoi(['plat'])).toBe('Envoyer plats');
+  });
+});
+
+describe('recapService', () => {
+  const t = (min: number) => new Date(2026, 11, 2, 12, min).toISOString();
+  const ligne = (p: Partial<LigneCommande>): LigneCommande => ({
+    id: Math.random().toString(36), articleId: 'a', nom: 'Plat', prix: 10, quantite: 1, poste: 'cuisine', vague: 'plat', statut: 'servie', creeeA: t(0), ...p,
+  });
+  const commande = (p: Partial<Commande>): Commande => ({ id: Math.random().toString(36), tableId: 't-1', couverts: 2, ouverteA: t(0), lignes: [], historique: [], ...p });
+
+  const commandes = [
+    commande({
+      couverts: 2, clotureeA: t(90), lignes: [
+        ligne({ articleId: 'a-risotto', nom: 'Risotto', prix: 18, quantite: 2, envoyeeA: t(0), preteA: t(12) }),
+        ligne({ articleId: 'a-eau', nom: 'Eau', prix: 4, quantite: 1, poste: 'bar', envoyeeA: t(0), preteA: t(2) }),
+        ligne({ articleId: 'a-glace', nom: 'Glace', prix: 7, statut: 'annulee', perte: true, envoyeeA: t(30), preteA: t(35) }),
+      ],
+    }),
+    commande({
+      couverts: 4, lignes: [
+        ligne({ articleId: 'a-risotto', nom: 'Risotto', prix: 18, quantite: 1, statut: 'prete', envoyeeA: t(10), preteA: t(18) }),
+        ligne({ articleId: 'a-eau', nom: 'Eau', prix: 4, quantite: 3, poste: 'bar', statut: 'en-preparation', envoyeeA: t(10) }),
+        ligne({ articleId: 'a-mozza', nom: 'Mozza', prix: 9, statut: 'annulee', perte: false, envoyeeA: t(10) }),
+        ligne({ articleId: 'a-filet', nom: 'Filet', prix: 26, statut: 'brouillon' }),
+      ],
+    }),
+    commande({ couverts: 3, lignes: [ligne({ statut: 'brouillon' })] }), // jamais envoyée : ignorée
+  ];
+  const r = recapService(commandes);
+
+  it('compte tables, couverts et CA hors brouillons et annulations', () => {
+    expect(r.tables).toBe(2);
+    expect(r.ouvertes).toBe(1);
+    expect(r.couverts).toBe(6);
+    expect(r.ca).toBe(36 + 4 + 18 + 12);
+    expect(r.ticketMoyen).toBeCloseTo(70 / 6, 2);
+  });
+  it('mesure le délai moyen envoi → prêt par poste, sans les lignes annulées', () => {
+    expect(r.tempsPrepa.cuisine).toBe(10); // (12 + 8) / 2
+    expect(r.tempsPrepa.bar).toBe(2);
+    expect(r.lignesPretes).toEqual({ bar: 1, cuisine: 2 });
+  });
+  it('classe les articles par quantité vendue', () => {
+    expect(r.top.map((a) => a.nom)).toEqual(['Eau', 'Risotto']);
+    expect(r.top[0]).toEqual({ nom: 'Eau', quantite: 4, ca: 16 });
+  });
+  it('sépare annulations et pertes', () => {
+    expect(r.annulations).toBe(2);
+    expect(r.pertes).toBe(1);
+    expect(r.montantPertes).toBe(7);
+  });
+  it('service vide : aucun ticket moyen ni délai', () => {
+    const v = recapService([]);
+    expect(v.ticketMoyen).toBeNull();
+    expect(v.tempsPrepa).toEqual({ bar: null, cuisine: null });
+  });
+  it('ne garde que les commandes du jour', () => {
+    const hier = commande({ ouverteA: new Date(2026, 11, 1, 20, 0).toISOString() });
+    expect(commandesDuJour([...commandes, hier], '2026-12-02')).toHaveLength(3);
   });
 });

@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router';
-import { ChefHat, Users, Wine } from 'lucide-react';
+import { ChefHat, ClipboardList, Users, Wine } from 'lucide-react';
 import { services } from '@/data/services';
 import { useData } from '@/data/useData';
 import { prix, statutCommande, totalCommande } from '@/data/rules';
@@ -27,6 +27,7 @@ export function ServicePage() {
           <>
             <Bouton variante="secondaire" icone={<Wine className="size-4" aria-hidden />} onClick={() => navigate('/bar')}>Écran bar</Bouton>
             <Bouton variante="secondaire" icone={<ChefHat className="size-4" aria-hidden />} onClick={() => navigate('/cuisine')}>Écran cuisine</Bouton>
+            <Bouton variante="secondaire" icone={<ClipboardList className="size-4" aria-hidden />} onClick={() => navigate('/service/recap')}>Récap</Bouton>
           </>
         }
       />
@@ -39,13 +40,17 @@ export function ServicePage() {
           const statut = c ? statutCommande(c.lignes) : null;
           const aServir = c?.lignes.filter((l) => l.statut === 'prete').length ?? 0;
           const total = c ? totalCommande(c.lignes) : 0;
+          const finie = statut === 'servie' || statut === 'annulee';
           return (
             <li key={t.id} className="animate-rise" style={{ animationDelay: `${i * 30}ms` }}>
               <button
                 onClick={() => navigate(`/service/${t.id}`)}
                 className={cn(
-                  'flex min-h-32 w-full flex-col items-start gap-2 rounded-card p-4 text-left shadow-card ring-1 ring-inset transition-shadow hover:ring-line-strong',
-                  statut === 'prete' ? 'bg-olive-soft ring-olive/40' : c ? 'bg-surface ring-orange/40' : 'bg-surface ring-line',
+                  'flex min-h-32 w-full flex-col items-start gap-2 rounded-card border-l-4 p-4 text-left shadow-card ring-1 ring-inset transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-panel hover:ring-line-strong active:translate-y-0',
+                  !c && 'border-l-line bg-surface ring-line',
+                  statut === 'prete' && 'border-l-olive bg-olive-soft ring-olive/40',
+                  finie && 'border-l-olive/50 bg-olive-soft/40 ring-olive/20',
+                  c && statut !== 'prete' && !finie && 'border-l-orange bg-surface ring-orange/40',
                 )}
               >
                 <span className="flex w-full items-start justify-between gap-2">
@@ -56,8 +61,9 @@ export function ServicePage() {
                   </span>
                 </span>
                 {!c && <Badge>Libre · {t.places} places</Badge>}
-                {c && statut === 'prete' && <Badge ton="conforme">{aServir} à servir</Badge>}
-                {c && statut !== 'prete' && <Badge ton="afaire">{statut === 'servie' ? 'Tout servi' : statut === 'vide' || statut === 'brouillon' ? 'Commande en cours' : 'En préparation'}</Badge>}
+                {c && statut === 'prete' && <Badge ton="conforme" className="animate-pulse-point">{aServir} à servir</Badge>}
+                {c && finie && <Badge ton={statut === 'annulee' ? 'neutre' : 'conforme'}>{statut === 'annulee' ? 'Tout annulé' : 'Tout servi'} · à libérer</Badge>}
+                {c && statut !== 'prete' && !finie && <Badge ton={statut === 'en-cours' ? 'marque' : 'afaire'}>{statut === 'en-cours' ? 'En préparation' : 'Commande en cours'}</Badge>}
                 {c && total > 0 && <span className="tabular mt-auto text-sm text-muted">{prix(total)}</span>}
               </button>
             </li>

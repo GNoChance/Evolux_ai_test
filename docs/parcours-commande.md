@@ -25,12 +25,18 @@ Tous les écrans sont dans l'application existante, avec les mêmes composants e
 ### 2.1 Plan de salle (serveur)
 - **Route** : `/service`
 - **Rôle** : voir d'un coup d'œil l'état de toutes les tables.
-- **On voit** : une tuile par table (nom, couverts ou places), un badge d'état : *Libre*, *En préparation*, *À servir* (tuile verte quand au moins une ligne est prête), et le total des lignes envoyées.
-- **Actions** : toucher une table ; ouvrir l'écran Bar ou Cuisine.
+- **On voit** : une tuile par table (nom, couverts ou places), un badge d'état et le total des lignes envoyées. Chaque état a son liseré, dans les couleurs de la charte :
+  - *Libre* : neutre ;
+  - *Commande en cours* ou *En préparation* : liseré orange ;
+  - *À servir* : tuile verte quand au moins une ligne est prête, badge qui pulse doucement ;
+  - *Tout servi · à libérer* : vert pâle, la table attend d'être libérée.
+
+  Au survol, la tuile se soulève légèrement.
+- **Actions** : toucher une table ; ouvrir l'écran Bar, l'écran Cuisine ou le **Récap** du service (§ 2.8).
 
 ```
 +----------------------------------------------+
-| Service     [Écran bar] [Écran cuisine]      |
+| Service  [Écran bar] [Écran cuisine] [Récap] |
 | 3 tables en cours sur 8 · 1 à servir         |
 |                                              |
 | +----------+ +----------+ +----------+       |
@@ -116,7 +122,8 @@ Tous les écrans sont dans l'application existante, avec les mêmes composants e
 ### 2.6 Suivi de la table
 - **Route** : `/service/:tableId`, onglet **Suivi**
 - **Rôle** : savoir où en est chaque ligne et réagir.
-- **On voit** : chaque ligne envoyée avec son statut (Envoyée, En préparation, Prête, Servie, Annulée), son poste, l'heure d'envoi et l'attente en minutes. Les lignes annulées sont barrées, avec le motif et la mention « perte » ou « stock réintégré ».
+- **On voit** : chaque ligne envoyée avec son statut (Envoyée, En préparation, Prête, Servie, Annulée), son poste, l'heure d'envoi et l'attente en minutes. Un liseré gauche donne la couleur du statut : orange envoyée, prune en préparation, olive prête, brique annulée. Les lignes annulées sont barrées, avec le motif et la mention « perte » ou « stock réintégré ».
+- **Boutons** : **Servi** et **Tout servir** sont en olive, la couleur « validé ».
 - **Actions** : **Tout servir (N)** en haut du suivi dès que 2 lignes ou plus sont prêtes (les plats arrivent en général ensemble : un seul geste les passe toutes en *Servie*, bar et cuisine compris) ; **Servi** sur une ligne prête ; **Annuler** sur une ligne envoyée, en préparation ou prête (motif obligatoire) ; **Libérer la table** quand plus rien n'est en cours.
 
 ```
@@ -135,12 +142,23 @@ Tous les écrans sont dans l'application existante, avec les mêmes composants e
 - **Routes** : `/bar` et `/cuisine` (une seule page, paramétrée par le poste)
 - **Rôle** : préparer ce qui a été envoyé, rien d'autre. Le bar ne voit que les boissons, la cuisine que les plats, entrées et desserts.
 - **On voit** : une file de tickets, un par table, les plus anciens en premier. Chaque ticket affiche le chronomètre depuis l'envoi (il passe en rouge après 10 minutes pour les lignes encore à préparer), les lignes avec option et note, le badge rouge d'allergie, et les lignes annulées barrées avec leur motif (visibles 10 minutes).
-- **Actions** : **Je prépare** (la ligne passe en préparation), puis **Prêt**. Le serveur voit alors la table passer à « À servir ».
+- **Actions** :
+  - **Retour**, en haut à droite, vers le plan de salle ;
+  - **Je prépare** (orange : à lancer), qui fait passer la ligne en préparation ;
+  - puis **Prêt** (olive : validé). Le serveur voit alors la table passer à « À servir ».
+- **Retours visuels**, uniquement avec les couleurs de la charte :
+  - un liseré gauche par statut ;
+  - un bref éclat de couleur quand une ligne change de statut ;
+  - une coche animée quand elle est prête ;
+  - une barre d'avancement par ticket (« 1/3 prêtes ») ;
+  - un liseré haut olive quand tout le ticket est prêt, brique quand il est en retard.
+
+  Les animations sont neutralisées si l'appareil demande moins de mouvement.
 - **Temps réel** : l'écran se met à jour dès qu'une écriture a lieu, y compris depuis un autre onglet du même navigateur.
 
 ```
 +----------------------------------------------+
-| Cuisine                                      |
+| Cuisine                           [<- Retour]|
 | 3 lignes à préparer · 2 tables               |
 | +------------------------+ +---------------+ |
 | | Table 2        (T) 12 min| | Table 5  4 min| |
@@ -151,6 +169,15 @@ Tous les écrans sont dans l'application existante, avec les mêmes composants e
 | +------------------------+                   |
 +----------------------------------------------+
 ```
+
+### 2.8 Récap de fin de service
+- **Route** : `/service/recap`, ouverte par le bouton **Récap** du plan de salle
+- **Rôle** : faire le bilan du service du jour en un écran, à la fermeture ou en cours de route.
+- **On voit** :
+  - quatre chiffres : chiffre d'affaires TTC (hors brouillons et annulations), couverts, ticket moyen par couvert et annulations, dont les pertes avec leur valeur ;
+  - le **temps de préparation moyen** par poste, de l'envoi jusqu'à « Prêt ». Il est en vert sous l'objectif de 10 minutes, en brique au-delà ;
+  - le **top 5 des ventes**, par quantité, avec le CA de chaque article.
+- **Calcul** : la règle pure `recapService`, testée dans `rules.test.ts`, s'applique aux commandes ouvertes ce jour-là, qu'elles soient clôturées ou non. Le récap est marqué « provisoire » tant que des tables sont encore ouvertes.
 
 ## 3. Cas du service réel
 

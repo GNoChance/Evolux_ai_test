@@ -75,6 +75,32 @@
   }
 }
 
+/* ───────────── Service : retours visuels des statuts (couleurs de la charte uniquement) ───────────── */
+/* La ligne s'illumine brièvement dans la couleur de son nouveau statut (--flash). */
+/* Seulement « from » : la fin de l'animation rend la main au fond normal de l'élément. */
+@keyframes statut-flash {
+  from { background-color: var(--flash, var(--color-prune-soft)); }
+}
+@keyframes coche-pop {
+  0% { opacity: 0; transform: scale(0.4); }
+  60% { opacity: 1; transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+@keyframes point-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(6 95 70 / 0.45); }
+  70% { box-shadow: 0 0 0 8px rgb(6 95 70 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(6 95 70 / 0); }
+}
+@utility animate-statut {
+  animation: statut-flash 900ms ease-out;
+}
+@utility animate-coche {
+  animation: coche-pop 420ms var(--ease-out-soft) both;
+}
+@utility animate-pulse-point {
+  animation: point-pulse 1.8s ease-out infinite;
+}
+
 /* ───────────── Carnets (accueil) : la seule touche « papier » de la DA sobre ───────────── */
 @keyframes carnet-pose {
   0% { opacity: 0; transform: translateY(-28px) rotate(var(--penche, -2deg)) scale(1.03); }

@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { ArrowLeft, CheckCheck, Lightbulb, Minus, Plus, Send, Trash2, Utensils } from 'lucide-react';
+import { ArrowLeft, Check, CheckCheck, Lightbulb, Minus, Plus, Send, Trash2, Utensils } from 'lucide-react';
 import { services, type NouvelleLigne } from '@/data/services';
 import { useData, useMaintenant } from '@/data/useData';
 import { disponibilite, heureDe, libelleEnvoi, ORDRE_VAGUES, prix, rangVague, statutCommande, suggestionVente, totalCommande, trierCategories, vaguesPremierEnvoi } from '@/data/rules';
@@ -9,7 +9,7 @@ import { Badge, Bouton, Carte, cn, EnTetePage, Segmente, Squelette, TitreSection
 import { Feuille } from '@/design/Feuille';
 import { useRetours } from '@/pwa/Ticket';
 import { BadgeAllergie } from './BadgeAllergie';
-import { LIBELLE_STATUT, TON_STATUT } from './libelles';
+import { FLASH_STATUT, LIBELLE_STATUT, LISERE_STATUT, TON_STATUT } from './libelles';
 
 type Onglet = 'carte' | 'panier' | 'suivi';
 const LIBELLE_ENVOI: Record<Vague, string> = { boisson: 'Envoyer les boissons', entree: 'Envoyer les entrées', plat: 'Lancer les plats', dessert: 'Lancer les desserts' };
@@ -350,14 +350,14 @@ function Suivi({ commande, suivies, maintenant, onAgir, onAnnuler, onLiberee }: 
     <section className="space-y-3" aria-label="Suivi de la table">
       {suivies.length === 0 && <Vide icone={<Utensils className="size-8" />} titre="Rien d'envoyé" texte="Les lignes envoyées apparaissent ici avec leur avancement." />}
       {pretes >= 2 && (
-        <Bouton plein taille="l" icone={<CheckCheck className="size-5" aria-hidden />} onClick={() => onAgir(() => services.commande.servirTout(commande.id))}>
+        <Bouton plein variante="valider" taille="l" icone={<CheckCheck className="size-5" aria-hidden />} onClick={() => onAgir(() => services.commande.servirTout(commande.id))}>
           Tout servir ({pretes})
         </Bouton>
       )}
       <ul className="space-y-2">
         {suivies.map((l) => (
           <li key={l.id}>
-            <Carte className={cn('space-y-2 p-4', l.statut === 'prete' && 'ring-olive/50', l.statut === 'annulee' && 'opacity-70')}>
+            <Carte key={l.statut} className={cn('animate-statut space-y-2 overflow-hidden border-l-4 p-4', LISERE_STATUT[l.statut], l.statut === 'prete' && 'ring-olive/50', l.statut === 'annulee' && 'opacity-70')} style={{ '--flash': FLASH_STATUT[l.statut] } as CSSProperties}>
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <p className={cn('font-semibold', l.statut === 'annulee' && 'line-through')}>{l.quantite} × {l.nom}</p>
@@ -376,7 +376,7 @@ function Suivi({ commande, suivies, maintenant, onAgir, onAnnuler, onLiberee }: 
               )}
               {(l.statut === 'prete' || l.statut === 'envoyee' || l.statut === 'en-preparation') && (
                 <div className="flex gap-2 pt-1">
-                  {l.statut === 'prete' && <Bouton taille="l" className="flex-1" onClick={() => onAgir(() => services.commande.avancer(commande.id, l.id, 'servie'))}>Servi</Bouton>}
+                  {l.statut === 'prete' && <Bouton variante="valider" taille="l" className="flex-1" icone={<Check className="size-5" aria-hidden />} onClick={() => onAgir(() => services.commande.avancer(commande.id, l.id, 'servie'))}>Servi</Bouton>}
                   <Bouton variante="danger" taille="l" className={l.statut === 'prete' ? '' : 'flex-1'} onClick={() => onAnnuler(l)}>Annuler</Bouton>
                 </div>
               )}

@@ -1,11 +1,11 @@
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ChevronRight } from 'lucide-react';
 
 export const cn = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ');
 
 // ─── Bouton : un seul bouton plein (prune) par vue, le reste en secondaire ───
-type StyleBouton = 'primaire' | 'secondaire' | 'encre' | 'fantome' | 'doux' | 'danger';
+type StyleBouton = 'primaire' | 'secondaire' | 'encre' | 'fantome' | 'doux' | 'danger' | 'lancer' | 'valider';
 const STYLES_BOUTON: Record<StyleBouton, string> = {
   primaire: 'bg-prune text-white shadow-card hover:bg-prune-dark active:bg-prune-dark',
   secondaire: 'bg-surface text-craie shadow-card ring-1 ring-inset ring-line-strong hover:bg-creme',
@@ -13,6 +13,10 @@ const STYLES_BOUTON: Record<StyleBouton, string> = {
   fantome: 'bg-transparent text-craie hover:bg-craie/5',
   doux: 'bg-prune-soft text-prune hover:brightness-[0.97]',
   danger: 'bg-surface text-brique ring-1 ring-inset ring-brique/40 hover:bg-brique-soft',
+  /** Production : lancer une préparation (à faire, orange). */
+  lancer: 'bg-orange-soft text-ambre shadow-card ring-1 ring-inset ring-orange/50 hover:bg-orange/20',
+  /** Production et salle : valider (prêt, servi), olive. */
+  valider: 'bg-olive text-white shadow-card hover:brightness-110',
 };
 const TAILLES_BOUTON = { s: 'h-9 px-3 text-sm gap-1.5', m: 'h-11 px-4 text-[0.9375rem] gap-2', l: 'h-12 px-5 text-base gap-2' };
 const TAILLES_CARRE = { s: 'size-9', m: 'size-11', l: 'size-12' };
@@ -36,7 +40,7 @@ export const Bouton = forwardRef<HTMLButtonElement, BoutonProps>(function Bouton
       ref={ref}
       type={type}
       className={cn(
-        'inline-flex shrink-0 select-none items-center justify-center rounded-field font-semibold transition-[background,filter] duration-150 disabled:pointer-events-none disabled:opacity-40',
+        'inline-flex shrink-0 select-none items-center justify-center rounded-field font-semibold transition-[background,filter,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40',
         STYLES_BOUTON[variante],
         carre ? TAILLES_CARRE[taille] : TAILLES_BOUTON[taille],
         '[&>svg]:shrink-0',
@@ -86,8 +90,8 @@ export function Logo({ className }: { className?: string }) {
 }
 
 // ─── Carte ───
-export function Carte({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('rounded-card bg-surface shadow-card ring-1 ring-inset ring-line', className)}>{children}</div>;
+export function Carte({ children, className, style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
+  return <div className={cn('rounded-card bg-surface shadow-card ring-1 ring-inset ring-line', className)} style={style}>{children}</div>;
 }
 
 // ─── Barre de progression ───

@@ -1,6 +1,6 @@
 /** Règles métier pures : aucune dépendance au stockage, testées dans rules.test.ts. */
 import { FOURNISSEUR_A_DEFINIR, MOTIF_COMPTAGE } from './schemas';
-import type { Article, CategoriePerte, Creneau, Heure, IngredientRecette, Jour, LigneCommande, MouvementStock, PointControle, Pointage, Produit, Releve, StatutLigne, Unite, VenteJour, Vague } from './schemas';
+import type { Article, CategoriePerte, Commande, Creneau, Heure, IngredientRecette, Jour, LigneCommande, MouvementStock, PointControle, Pointage, PosteProduction, Produit, Releve, StatutLigne, Unite, VenteJour, Vague } from './schemas';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -503,4 +503,71 @@ export function syntheseDesPertes(mouvements: MouvementStock[], produits: Produi
   }
   const lignes = [...parCategorie.values()].map((l) => ({ ...l, euros: arrondi2(l.euros) })).sort((a, b) => b.euros - a.euros);
   return { lignes, total: arrondi2(lignes.reduce((s, l) => s + l.euros, 0)), ecart: { ...ecart, euros: arrondi2(ecart.euros) } };
+}
+
+// ─── Récap de fin de service ───
+export interface RecapService {
+  tables: number;
+  /** Tables encore ouvertes au moment du récap. */
+  ouvertes: number;
+  couverts: number;
+  /** Chiffre d'affaires TTC des lignes dues (hors brouillons et annulations). */
+  ca: number;
+  /** CA par couvert ; null sans couvert. */
+  ticketMoyen: number | null;
+  /** Délai moyen envoi → prêt, en minutes, par poste ; null si aucune ligne prête. */
+  tempsPrepa: Record<PosteProduction, number | null>;
+  lignesPretes: Record<PosteProduction, number>;
+  /** Articles les plus vendus, par quantité décroissante. */
+  top: Array<{ nom: string; quantite: number; ca: number }>;
+  annulations: number;
+  /** Lignes annulées alors que la préparation était lancée. */
+  pertes: number;
+  /** Valeur de vente des lignes perdues, € TTC. */
+  montantPertes: number;
+}
+
+/** Commandes ouvertes ce jour-là (heure locale). */
+export function commandesDuJour(commandes: Commande[], jour: Jour): Commande[] {
+  return commandes.filter((c) => jourDe(new Date(c.ouverteA)) === jour);
+}
+
+/** Synthèse d'un service à partir de ses commandes : volumes, CA, délais par poste, top des ventes, annulations. */
+export function recapService(commandes: Commande[], nbTop = 5): RecapService {
+  const avecLignes = commandes.filter((c) => c.lignes.some((l) => l.statut !== 'brouillon'));
+  const couverts = avecLignes.reduce((s, c) => s + c.couverts, 0);
+  const ca = arrondi2(avecLignes.reduce((s, c) => s + totalCommande(c.lignes), 0));
+  const lignes = avecLignes.flatMap((c) => c.lignes);
+
+  const delais: Record<PosteProduction, number[]> = { bar: [], cuisine: [] };
+  for (const l of lignes) {
+    if (l.statut === 'annulee' || !l.envoyeeA || !l.preteA) continue;
+    delais[l.poste].push(Math.max(0, (new Date(l.preteA).getTime() - new Date(l.envoyeeA).getTime()) / 60_000));
+  }
+  const moyenne = (xs: number[]) => (xs.length ? Math.round((xs.reduce((s, x) => s + x, 0) / xs.length) * 10) / 10 : null);
+
+  const parArticle = new Map<string, { nom: string; quantite: number; ca: number }>();
+  for (const l of lignes) {
+    if (l.statut === 'annulee' || l.statut === 'brouillon') continue;
+    const a = parArticle.get(l.articleId) ?? { nom: l.nom, quantite: 0, ca: 0 };
+    a.quantite += l.quantite;
+    a.ca = arrondi2(a.ca + l.prix * l.quantite);
+    parArticle.set(l.articleId, a);
+  }
+
+  const annulees = lignes.filter((l) => l.statut === 'annulee' && l.envoyeeA);
+  const perdues = annulees.filter((l) => l.perte);
+  return {
+    tables: avecLignes.length,
+    ouvertes: avecLignes.filter((c) => !c.clotureeA).length,
+    couverts,
+    ca,
+    ticketMoyen: couverts ? arrondi2(ca / couverts) : null,
+    tempsPrepa: { bar: moyenne(delais.bar), cuisine: moyenne(delais.cuisine) },
+    lignesPretes: { bar: delais.bar.length, cuisine: delais.cuisine.length },
+    top: [...parArticle.values()].sort((a, b) => b.quantite - a.quantite || b.ca - a.ca || a.nom.localeCompare(b.nom, 'fr')).slice(0, nbTop),
+    annulations: annulees.length,
+    pertes: perdues.length,
+    montantPertes: arrondi2(perdues.reduce((s, l) => s + l.prix * l.quantite, 0)),
+  };
 }
