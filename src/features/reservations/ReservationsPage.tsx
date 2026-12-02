@@ -7,11 +7,14 @@ import { ajouterJours, jourDe, jourLong, lundiDe } from '@/data/rules';
 import type { Jour, Reservation, Service, StatutReservation } from '@/data/schemas';
 import { services } from '@/data/services';
 import { useData, useMaintenant, usePageVisible } from '@/data/useData';
-import { Badge, Bouton, classesBouton, cn, EnTetePage, Progression, Squelette, TitreSection, Vide, type TonBadge } from '@/design/ui';
+import { Badge, Bouton, classesBouton, cn, EnTetePage, Progression, Segmente, Squelette, TitreSection, Vide, type TonBadge } from '@/design/ui';
+import type { StatsClient } from '@/data/clients';
 import { Feuille } from '@/design/Feuille';
 import { useRetours } from '@/pwa/Ticket';
 import { AjoutReservation } from './AjoutReservation';
 import { BandeJours } from './champs';
+import { ClientsVue } from './ClientsVue';
+import { FicheClientFeuille, pluriel } from './FicheClient';
 
 const STATUTS: Record<StatutReservation, { label: string; ton: TonBadge }> = {
   confirmee: { label: 'Confirmée', ton: 'neutre' },
@@ -30,12 +33,18 @@ export function ReservationsPage() {
   const jourParam = params.get('jour');
   const jour = estJour(jourParam) ? jourParam : auj;
   const setJour = (j: Jour) => setParams(j === auj ? {} : { jour: j }, { replace: true });
+  const vue: 'reservations' | 'clients' = params.get('vue') === 'clients' ? 'clients' : 'reservations';
   const [ajout, setAjout] = useState(false);
+  const [fiche, setFiche] = useState<string | null>(null);
 
   const lundi = lundiDe(jour);
   const { data } = useData(async () => {
-    const [reservations, couverts] = await Promise.all([services.reservations.duJour(jour), services.reservations.couvertsParJour(lundi, ajouterJours(lundi, 6))]);
-    return { reservations, couverts };
+    const [reservations, couverts, stats] = await Promise.all([
+      services.reservations.duJour(jour),
+      services.reservations.couvertsParJour(lundi, ajouterJours(lundi, 6)),
+      services.clients.stats(),
+    ]);
+    return { reservations, couverts, stats };
   }, [jour, lundi]);
 
   // Les réservations en ligne pas encore vues sont marquées vues après quelques secondes à l'écran,
@@ -59,34 +68,54 @@ export function ReservationsPage() {
         actions={<Bouton icone={<Plus className="size-5" />} onClick={() => setAjout(true)}>Ajouter</Bouton>}
       />
 
-      <div className="space-y-2">
-        <BandeJours label="Semaine" debut={lundi} nbJours={7} valeur={jour} onChange={setJour} sousTitre={(j) => (data ? `${data.couverts[j] ?? 0} couv.` : '…')} />
-        <div className="flex gap-2">
-          <Bouton variante="fantome" taille="s" onClick={() => setJour(ajouterJours(jour, -7))}>← Semaine précédente</Bouton>
-          {lundi !== lundiDe(auj) && <Bouton variante="secondaire" taille="s" onClick={() => setJour(auj)}>Aujourd'hui</Bouton>}
-          <Bouton variante="fantome" taille="s" onClick={() => setJour(ajouterJours(jour, 7))} className="ml-auto">Semaine suivante →</Bouton>
-        </div>
-      </div>
+      <Segmente<'reservations' | 'clients'>
+        label="Vue"
+        valeur={vue}
+        onChange={(v) => setParams(v === 'clients' ? { vue: 'clients' } : {}, { replace: true })}
+        options={[
+          { valeur: 'reservations', label: 'Réservations' },
+          { valeur: 'clients', label: 'Clients' },
+        ]}
+      />
 
-      {!data && <Squelette className="h-64" />}
-      {data && data.reservations.length === 0 && <Vide icone={<BookX className="size-8" />} titre="Aucune réservation" texte="Les réservations en ligne et par téléphone apparaîtront ici." />}
-      {data && data.reservations.length > 0 && (
+      {vue === 'clients' ? (
+        <ClientsVue />
+      ) : (
         <>
-          <p className="text-sm text-muted">{total} couverts réservés ce jour-là</p>
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-8 desk:grid-cols-2 desk:gap-6">
-            {SERVICES.map((sv) => (
-              <SectionService key={sv} service={sv} jour={jour} maintenant={maintenant} reservations={data.reservations.filter((r) => r.service === sv)} />
-            ))}
+          <div className="space-y-2">
+            <BandeJours label="Semaine" debut={lundi} nbJours={7} valeur={jour} onChange={setJour} sousTitre={(j) => (data ? `${data.couverts[j] ?? 0} couv.` : '…')} />
+            <div className="flex gap-2">
+              <Bouton variante="fantome" taille="s" onClick={() => setJour(ajouterJours(jour, -7))}>← Semaine précédente</Bouton>
+              {lundi !== lundiDe(auj) && <Bouton variante="secondaire" taille="s" onClick={() => setJour(auj)}>Aujourd'hui</Bouton>}
+              <Bouton variante="fantome" taille="s" onClick={() => setJour(ajouterJours(jour, 7))} className="ml-auto">Semaine suivante →</Bouton>
+            </div>
           </div>
+
+          {!data && <Squelette className="h-64" />}
+          {data && data.reservations.length === 0 && <Vide icone={<BookX className="size-8" />} titre="Aucune réservation" texte="Les réservations en ligne et par téléphone apparaîtront ici." />}
+          {data && data.reservations.length > 0 && (
+            <>
+              <p className="text-sm text-muted">{total} couverts réservés ce jour-là</p>
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-8 desk:grid-cols-2 desk:gap-6">
+                {SERVICES.map((sv) => (
+                  <SectionService key={sv} service={sv} jour={jour} maintenant={maintenant} stats={data.stats} onFiche={setFiche} reservations={data.reservations.filter((r) => r.service === sv)} />
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
+
+      <FicheClientFeuille telephone={fiche} onFermer={() => setFiche(null)} />
 
       <AjoutReservation ouverte={ajout} onFermer={() => setAjout(false)} jourInitial={jour} />
     </div>
   );
 }
 
-function SectionService({ service, jour, maintenant, reservations }: { service: Service; jour: Jour; maintenant: Date; reservations: Reservation[] }) {
+type PropsCartes = { maintenant: Date; stats: Record<string, StatsClient>; onFiche: (telephone: string) => void };
+
+function SectionService({ service, jour, reservations, ...cartes }: { service: Service; jour: Jour; reservations: Reservation[] } & PropsCartes) {
   const capacite = REGLES.services[service].capacite;
   const couverts = couvertsReserves(reservations, jour, service);
   const taux = couverts / capacite;
@@ -103,7 +132,7 @@ function SectionService({ service, jour, maintenant, reservations }: { service: 
         <ul className="space-y-2">
           {reservations.map((r, i) => (
             <li key={r.id} className="animate-rise" style={{ animationDelay: `${i * 30}ms` }}>
-              <CarteReservation r={r} maintenant={maintenant} />
+              <CarteReservation r={r} {...cartes} />
             </li>
           ))}
         </ul>
@@ -130,13 +159,14 @@ const telAffiche = (t: string) => (/^0\d{9}$/.test(t) ? t.replace(/(\d{2})(?=\d)
  * Carte d'une réservation, pensée pour le plein service : un geste principal en gros (48 px),
  * le reste dans « ⋯ ». Chaque changement est immédiat et se défait pendant 5 s depuis la notification.
  */
-function CarteReservation({ r, maintenant }: { r: Reservation; maintenant: Date }) {
+function CarteReservation({ r, maintenant, stats, onFiche }: { r: Reservation } & PropsCartes) {
   const { notifier, retirer } = useRetours();
   const [menu, setMenu] = useState(false);
   const annulee = r.statut === 'annulee';
   const nouvelle = r.origine === 'en-ligne' && !r.vueLe;
   const Origine = r.origine === 'en-ligne' ? Globe : Phone;
   const { principale, secondaire } = actionsCarte(r, maintenant);
+  const suivi = r.telephone ? stats[r.telephone] : undefined;
 
   const changer = async (statut: StatutReservation) => {
     setMenu(false);
@@ -192,9 +222,22 @@ function CarteReservation({ r, maintenant }: { r: Reservation; maintenant: Date 
         <span className={cn('tabular w-12 shrink-0 pt-0.5 text-[0.9375rem] font-semibold', annulee && 'line-through')}>{r.heure}</span>
         <div className="min-w-0 flex-1">
           <p className={cn('flex flex-wrap items-center gap-x-2 font-semibold', annulee && 'line-through')}>
-            {r.nom}
+            {r.telephone ? (
+              <button type="button" onClick={() => onFiche(r.telephone)} className="-my-1 rounded-field py-1 text-left underline decoration-line-strong underline-offset-4 hover:decoration-prune">
+                {r.nom}
+              </button>
+            ) : (
+              r.nom
+            )}
             <span className="tabular font-normal text-muted">{r.personnes} pers.</span>
           </p>
+          {suivi && (suivi.visites > 0 || suivi.noShows > 0) && (
+            <p className="text-sm">
+              {suivi.visites > 0 && <span className="text-olive">{pluriel(suivi.visites, 'visite')}</span>}
+              {suivi.visites > 0 && suivi.noShows > 0 && <span className="text-muted"> · </span>}
+              {suivi.noShows > 0 && <span className="font-medium text-brique">{pluriel(suivi.noShows, 'no-show')}</span>}
+            </p>
+          )}
           <p className="flex items-center gap-1.5 text-sm text-muted">
             <Origine className="size-3.5 shrink-0" aria-hidden />
             <span className="sr-only">{r.origine === 'en-ligne' ? 'Réservée en ligne' : 'Réservée par téléphone'}</span>

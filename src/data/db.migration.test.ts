@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { ouvrirDB, reinitialiserConnexion } from './db';
 
 /** Toutes les tables attendues après la fusion réservations + prise de commande. */
-const TOUTES = ['articles', 'commandes', 'creneaux', 'employes', 'livraisons', 'meta', 'mouvements', 'pointages', 'points', 'produits', 'releves', 'reservations', 'tables', 'ventes'];
+const TOUTES = ['articles', 'clients', 'commandes', 'creneaux', 'employes', 'livraisons', 'meta', 'mouvements', 'pointages', 'points', 'produits', 'releves', 'reservations', 'tables', 'ventes'];
 
 const PRODUIT = { id: 'p-test', nom: 'Test', zone: 'sec', unite: 'kg', quantite: 7, seuil: 1, prixAchat: 1 };
 

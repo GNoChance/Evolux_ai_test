@@ -117,7 +117,7 @@ export function genererDemo(maintenant: Date) {
   }
 
   const ventes = genererVentes(maintenant);
-  const reservations = genererReservations(maintenant);
+  const reservations = [...genererHistorique(maintenant), ...genererReservations(maintenant)];
 
   return { produits, employes, creneaux, pointages, livraisons, points, releves, ventes, reservations };
 }
@@ -169,6 +169,20 @@ export function genererVentes(maintenant: Date, nbJours = 400): VenteJour[] {
 const NOMS_CLIENTS = ['Martin', 'Bernard', 'Lefèvre', 'Garnier', 'Rousseau', 'Faure', 'Mercier', 'Blanchard', 'Gauthier', 'Perrin', 'Morel', 'Chevalier', 'Roux', 'Fontaine'];
 const NOTES = ['Allergie fruits à coque', 'Anniversaire', 'Poussette', 'Table au calme si possible'];
 
+/**
+ * Coordonnées de démo d'un client, toujours les mêmes pour un même nom (pour que la fiche client
+ * retrouve ses visites) : numéro inventé, e-mail @example.com pour environ un client sur deux.
+ */
+function contactDemo(nom: string, depuis: Date) {
+  const i = NOMS_CLIENTS.indexOf(nom);
+  const email = bruit(`e${nom}`) < 0.55 ? `${nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()}@example.com` : undefined;
+  return {
+    telephone: `061000${String(i + 10).padStart(4, '0')}`,
+    ...(email ? { email } : {}),
+    ...(email && bruit(`c${nom}`) < 0.7 ? { consentementLe: new Date(depuis.getTime() - 40 * 86_400_000).toISOString() } : {}),
+  };
+}
+
 /** Réservations de démo d'aujourd'hui à J+6 : noms inventés, déjà vues, sous 70 % de la capacité. */
 export function genererReservations(maintenant: Date): Reservation[] {
   const auj = jourDe(maintenant);
@@ -186,8 +200,6 @@ export function genererReservations(maintenant: Date): Reservation[] {
         const note = bruit(`no${graine}`) < 0.2 ? NOTES[Math.floor(bruit(`nt${graine}`) * NOTES.length)] : undefined;
         k++;
         const nom = NOMS_CLIENTS[k % NOMS_CLIENTS.length]!;
-        // Environ une sur deux laisse un e-mail (inventé, domaine réservé example.com), et la plupart acceptent les nouvelles.
-        const email = bruit(`e${graine}`) < 0.5 ? `${nom.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()}@example.com` : undefined;
         reservations.push({
           id: `r-demo-${jour}-${service}-${x}`,
           jour,
@@ -195,9 +207,7 @@ export function genererReservations(maintenant: Date): Reservation[] {
           service,
           personnes: 2 + Math.floor(bruit(`p${graine}`) * 3), // 2 à 4
           nom,
-          telephone: `06000000${String(k % 100).padStart(2, '0')}`,
-          ...(email ? { email } : {}),
-          ...(email && bruit(`c${graine}`) < 0.6 ? { consentementLe: new Date(maintenant.getTime() - (i + 2) * 86_400_000).toISOString() } : {}),
+          ...contactDemo(nom, maintenant),
           ...(note ? { note } : {}),
           statut: passee ? 'venue' : 'confirmee',
           origine: bruit(`o${graine}`) < 0.6 ? 'en-ligne' : 'telephone',
@@ -208,6 +218,41 @@ export function genererReservations(maintenant: Date): Reservation[] {
     }
   }
   return reservations;
+}
+
+/**
+ * Quatre semaines de réservations passées, pour que la fiche client ait des habitués à montrer :
+ * les premiers noms reviennent plus souvent ; environ 8 % de no-shows.
+ */
+export function genererHistorique(maintenant: Date): Reservation[] {
+  const auj = jourDe(maintenant);
+  const historique: Reservation[] = [];
+  for (let i = 1; i <= 28; i++) {
+    const jour = ajouterJours(auj, -i);
+    for (const service of SERVICES) {
+      const heures = creneauxDuService(service);
+      const nb = 1 + Math.floor(bruit(`hn${service}${jour}`) * 2); // 1 ou 2
+      for (let x = 0; x < nb; x++) {
+        const graine = `h${jour}${service}${x}`;
+        const nom = NOMS_CLIENTS[Math.floor(bruit(`nm${graine}`) ** 2 * NOMS_CLIENTS.length)]!;
+        const creee = new Date(dateDe(jour, '10:00').getTime() - 3 * 86_400_000).toISOString();
+        historique.push({
+          id: `r-demo-h-${jour}-${service}-${x}`,
+          jour,
+          heure: heures[Math.floor(bruit(`hh${graine}`) * heures.length)]!,
+          service,
+          personnes: 2 + Math.floor(bruit(`hp${graine}`) * 3),
+          nom,
+          ...contactDemo(nom, maintenant),
+          statut: bruit(`hs${graine}`) < 0.08 ? 'no-show' : 'venue',
+          origine: bruit(`ho${graine}`) < 0.6 ? 'en-ligne' : 'telephone',
+          creeeLe: creee,
+          vueLe: creee,
+        });
+      }
+    }
+  }
+  return historique;
 }
 
 // ─── Carte et plan de salle ───

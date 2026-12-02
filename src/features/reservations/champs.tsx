@@ -120,12 +120,15 @@ export function ChampsCoordonnees({
   onChange,
   notePlaceholder,
   consentementLabel,
+  apresTelephone,
 }: {
   valeurs: Coordonnees;
   onChange: (v: Coordonnees) => void;
   notePlaceholder: string;
   /** Phrase de la case « nouvelles par e-mail » (vouvoiement côté client, côté équipe : « Le client accepte… »). */
   consentementLabel: ReactNode;
+  /** Affiché juste sous le nom et le téléphone (ex. « Client connu »). */
+  apresTelephone?: ReactNode;
 }) {
   const id = useId();
   const sansEmail = !valeurs.email.trim();
@@ -141,6 +144,7 @@ export function ChampsCoordonnees({
           <input id={`${id}-tel`} type="tel" inputMode="tel" autoComplete="tel" value={valeurs.telephone} onChange={(e) => onChange({ ...valeurs, telephone: e.target.value })} className={champ} />
         </div>
       </div>
+      {apresTelephone}
       <div className="space-y-1.5">
         <label htmlFor={`${id}-email`} className={etiquette}>E-mail <span className="font-normal">(facultatif)</span></label>
         <input

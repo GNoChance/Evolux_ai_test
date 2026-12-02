@@ -4,6 +4,7 @@
  */
 import { ouvrirDB, type DB } from './db';
 import { creneauxDisponibles, normaliserEmail, normaliserTelephone, serviceDe, verifierDemande } from './reservations';
+import { CLIENT_SUPPRIME, ERREUR_CLIENT_A_VENIR, fichesClients, statsClients, type FicheClient, type StatsClient } from './clients';
 import type {
   CreneauDispo,
   Creneau,
@@ -85,6 +86,18 @@ export interface ReservationsService {
   changerStatut(id: Id, statut: StatutReservation): Promise<void>;
   marquerVues(ids: Id[], maintenant?: Date): Promise<void>;
 }
+export interface ClientsService {
+  /** Toutes les fiches, la plus récemment venue d'abord. */
+  tous(maintenant?: Date): Promise<FicheClient[]>;
+  fiche(telephone: string, maintenant?: Date): Promise<FicheClient | null>;
+  /** Visites et no-shows par téléphone (pour les cartes de réservation). */
+  stats(): Promise<Record<string, StatsClient>>;
+  /** Notes de l'équipe ; vides = effacées. */
+  enregistrerNotes(telephone: string, notes: string, maintenant?: Date): Promise<void>;
+  /** Droit à l'effacement : anonymise ses réservations et efface ses notes. Refusé s'il a une réservation à venir. */
+  supprimer(telephone: string, maintenant?: Date): Promise<void>;
+}
+
 export interface CarteService {
   articles(): Promise<Article[]>;
   tables(): Promise<TableSalle[]>;
@@ -138,6 +151,7 @@ export interface Services {
   haccp: HaccpService;
   ventes: VentesService;
   reservations: ReservationsService;
+  clients: ClientsService;
   carte: CarteService;
   commande: CommandeService;
 }
@@ -403,6 +417,49 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
           const r = await tx.store.get(id);
           if (r && !r.vueLe) await tx.store.put({ ...r, vueLe: maintenant.toISOString() });
         }
+        await tx.done;
+        signaler();
+      },
+    },
+    clients: {
+      async tous(maintenant = new Date()) {
+        const d = await db();
+        const [rs, notes] = await Promise.all([d.getAll('reservations'), d.getAll('clients')]);
+        return fichesClients(rs, Object.fromEntries(notes.map((n) => [n.telephone, n.notes])), maintenant);
+      },
+      async fiche(telephone, maintenant = new Date()) {
+        const d = await db();
+        const tel = normaliserTelephone(telephone);
+        const rs = (await d.getAll('reservations')).filter((r) => r.telephone === tel);
+        const note = await d.get('clients', tel);
+        return fichesClients(rs, note ? { [tel]: note.notes } : {}, maintenant)[0] ?? null;
+      },
+      async stats() {
+        return statsClients(await (await db()).getAll('reservations'));
+      },
+      async enregistrerNotes(telephone, notes, maintenant = new Date()) {
+        const d = await db();
+        const tel = normaliserTelephone(telephone);
+        const texte = notes.trim();
+        if (texte) await d.put('clients', { telephone: tel, notes: texte, majLe: maintenant.toISOString() });
+        else await d.delete('clients', tel);
+        signaler();
+      },
+      async supprimer(telephone, maintenant = new Date()) {
+        const tel = normaliserTelephone(telephone);
+        const auj = jourDe(maintenant);
+        const tx = (await db()).transaction(['reservations', 'clients'], 'readwrite');
+        const siennes = (await tx.objectStore('reservations').getAll()).filter((r) => r.telephone === tel);
+        if (siennes.some((r) => r.statut === 'confirmee' && r.jour >= auj)) {
+          tx.abort();
+          await tx.done.catch(() => undefined);
+          throw new Error(ERREUR_CLIENT_A_VENIR);
+        }
+        for (const r of siennes) {
+          const { email: _e, consentementLe: _c, note: _n, ...reste } = r;
+          await tx.objectStore('reservations').put({ ...reste, nom: CLIENT_SUPPRIME, telephone: '' });
+        }
+        await tx.objectStore('clients').delete(tel);
         await tx.done;
         signaler();
       },

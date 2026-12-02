@@ -1,7 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Article, Commande, Creneau, Employe, Livraison, MouvementStock, PointControle, Pointage, Produit, Releve, Reservation, TableSalle, VenteJour } from './schemas';
 import { FOURNISSEUR_A_DEFINIR } from './schemas';
-import { genererCarte, genererDemo, genererReservations, genererTables, genererVentes } from './seed';
+import { genererCarte, genererDemo, genererHistorique, genererReservations, genererTables, genererVentes } from './seed';
 
 interface EvoluxDB extends DBSchema {
   produits: { key: string; value: Produit };
@@ -13,6 +13,8 @@ interface EvoluxDB extends DBSchema {
   releves: { key: string; value: Releve; indexes: { jour: string } };
   ventes: { key: string; value: VenteJour };
   reservations: { key: string; value: Reservation; indexes: { jour: string } };
+  /** Notes de l'équipe sur un client (allergies, préférences), par téléphone normalisé. */
+  clients: { key: string; value: { telephone: string; notes: string; majLe: string } };
   articles: { key: string; value: Article };
   tables: { key: string; value: TableSalle };
   commandes: { key: string; value: Commande };
@@ -24,11 +26,11 @@ export type Magasin = Exclude<keyof EvoluxDB, 'meta'>;
 export type DB = IDBPDatabase<EvoluxDB>;
 
 /**
- * v1 socle · v2 réservations · v3 prise de commande · v4 journal de stock.
+ * v1 socle · v2 réservations · v3 prise de commande · v4 journal de stock · v5 notes clients.
  * Les réservations (en production en v2) et la prise de commande (branche à part, en v2-v3)
  * ont été écrites en parallèle : un navigateur peut arriver de l'une ou l'autre.
  */
-const VERSION = 4;
+const VERSION = 5;
 let dbPromise: Promise<DB> | null = null;
 
 // ─── Montée de version bloquée par un autre onglet resté sur l'ancienne version ───
@@ -44,11 +46,12 @@ export function ouvrirDB(nom = 'evolux'): Promise<DB> {
       if (oldVersion < 1) creerStoresV1(db);
       // Pas de « if (oldVersion < N) » ici : une base v2 ou v3 peut venir de l'une ou l'autre branche.
       // On crée chaque table qui manque, ce qui couvre tous les chemins.
-      const manque = (nom: 'reservations' | 'articles' | 'tables' | 'commandes' | 'mouvements') => !db.objectStoreNames.contains(nom);
+      const manque = (nom: 'reservations' | 'articles' | 'tables' | 'commandes' | 'mouvements' | 'clients') => !db.objectStoreNames.contains(nom);
       if (manque('reservations')) db.createObjectStore('reservations', { keyPath: 'id' }).createIndex('jour', 'jour');
       if (manque('articles')) db.createObjectStore('articles', { keyPath: 'id' });
       if (manque('tables')) db.createObjectStore('tables', { keyPath: 'id' });
       if (manque('commandes')) db.createObjectStore('commandes', { keyPath: 'id' });
+      if (manque('clients')) db.createObjectStore('clients', { keyPath: 'telephone' });
       if (manque('mouvements')) {
         const m = db.createObjectStore('mouvements', { keyPath: 'id' });
         m.createIndex('produitId', 'produitId');
@@ -88,6 +91,7 @@ async function amorcer(db: DB) {
   if (!deja) await premierAmorcage(db);
   await completerVentes(db);
   await completerReservations(db);
+  await completerHistorique(db);
   await completerCommande(db);
   await completerStock(db);
   await completerTva(db);
@@ -110,6 +114,7 @@ async function premierAmorcage(db: DB) {
     tx.objectStore('meta').put({ cle: 'amorce', valeur: maintenant }),
     tx.objectStore('meta').put({ cle: 'ventes-v2', valeur: maintenant }),
     tx.objectStore('meta').put({ cle: 'reservations-v1', valeur: maintenant }),
+    tx.objectStore('meta').put({ cle: 'historique-v1', valeur: maintenant }),
   ]);
   await tx.done;
 }
@@ -138,6 +143,16 @@ async function completerReservations(db: DB) {
     ...genererReservations(new Date()).map((r) => tx.objectStore('reservations').put(r)),
     tx.objectStore('meta').put({ cle: 'reservations-v1', valeur: new Date().toISOString() }),
   ]);
+  await tx.done;
+}
+
+/** Bases créées avant les fiches clients : on ajoute 4 semaines d'historique de démo, sans toucher à l'existant. */
+async function completerHistorique(db: DB) {
+  if (await db.get('meta', 'historique-v1')) return;
+  const tx = db.transaction(['reservations', 'meta'], 'readwrite');
+  const magasin = tx.objectStore('reservations');
+  for (const r of genererHistorique(new Date())) if (!(await magasin.get(r.id))) await magasin.put(r);
+  await tx.objectStore('meta').put({ cle: 'historique-v1', valeur: new Date().toISOString() });
   await tx.done;
 }
 
