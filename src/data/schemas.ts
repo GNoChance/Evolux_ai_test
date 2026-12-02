@@ -177,6 +177,8 @@ export interface Reservation {
   /** ISO : date à laquelle le client a accepté de recevoir les nouvelles du restaurant (preuve du consentement). */
   consentementLe?: string;
   note?: string;
+  /** Table choisie par l'équipe (plan de table) ; aucune = pas encore placée. */
+  tableId?: Id;
   statut: StatutReservation;
   origine: Origine;
   creeeLe: string; // ISO

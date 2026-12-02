@@ -4,6 +4,7 @@
  */
 import { ouvrirDB, type DB } from './db';
 import { creneauxDisponibles, normaliserEmail, normaliserTelephone, serviceDe, verifierDemande } from './reservations';
+import { ERREURS_PLAN, tablesPour } from './plan';
 import { CLIENT_SUPPRIME, ERREUR_CLIENT_A_VENIR, fichesClients, statsClients, type FicheClient, type StatsClient } from './clients';
 import type {
   CreneauDispo,
@@ -84,6 +85,8 @@ export interface ReservationsService {
   /** Revérifie la demande dans la transaction d'écriture ; rejette avec un message affichable. */
   reserver(d: DemandeReservation, maintenant?: Date): Promise<Reservation>;
   changerStatut(id: Id, statut: StatutReservation): Promise<void>;
+  /** Pose la réservation sur une table (null : l'en retire). Revérifie taille et chevauchement à l'écriture. */
+  placer(id: Id, tableId: Id | null): Promise<void>;
   marquerVues(ids: Id[], maintenant?: Date): Promise<void>;
 }
 export interface ClientsService {
@@ -410,6 +413,30 @@ export function servicesLocaux(db: () => Promise<DB> = () => ouvrirDB()): Servic
         const r = await d.get('reservations', id);
         if (!r) throw new Error('Réservation introuvable');
         await d.put('reservations', { ...r, statut });
+        signaler();
+      },
+      async placer(id, tableId) {
+        const tx = (await db()).transaction(['reservations', 'tables'], 'readwrite');
+        const store = tx.objectStore('reservations');
+        const r = await store.get(id);
+        const echec = async (message: string) => {
+          tx.abort();
+          await tx.done.catch(() => undefined);
+          throw new Error(message);
+        };
+        if (!r) return echec(ERREURS_PLAN.introuvable);
+        if (tableId === null) {
+          const { tableId: _t, ...reste } = r;
+          await store.put(reste);
+        } else {
+          const table = await tx.objectStore('tables').get(tableId);
+          if (!table) return echec(ERREURS_PLAN.inconnue);
+          if (table.places < r.personnes) return echec(ERREURS_PLAN.tropPetite);
+          const duJour = await store.index('jour').getAll(r.jour);
+          if (!tablesPour(r, [table], duJour).length) return echec(ERREURS_PLAN.prise);
+          await store.put({ ...r, tableId });
+        }
+        await tx.done;
         signaler();
       },
       async marquerVues(ids, maintenant = new Date()) {

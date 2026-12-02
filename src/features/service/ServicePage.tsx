@@ -2,16 +2,18 @@ import { useNavigate } from 'react-router';
 import { ChefHat, Users, Wine } from 'lucide-react';
 import { services } from '@/data/services';
 import { useData } from '@/data/useData';
-import { prix, statutCommande, totalCommande } from '@/data/rules';
-import type { Commande } from '@/data/schemas';
+import { jourDe, prix, statutCommande, totalCommande } from '@/data/rules';
+import { DUREE_TABLE_MIN } from '@/data/plan';
+import type { Commande, Reservation } from '@/data/schemas';
 import { Badge, Bouton, cn, EnTetePage, Squelette } from '@/design/ui';
 
 /** Plan de salle : une tuile par table, son état d'un coup d'œil. */
 export function ServicePage() {
   const navigate = useNavigate();
   const { data } = useData(async () => {
-    const [tables, ouvertes] = await Promise.all([services.carte.tables(), services.commande.ouvertes()]);
-    return { tables, ouvertes };
+    const maintenant = new Date();
+    const [tables, ouvertes, duJour] = await Promise.all([services.carte.tables(), services.commande.ouvertes(), services.reservations.duJour(jourDe(maintenant))]);
+    return { tables, ouvertes, prochaines: prochainesReservations(duJour, maintenant) };
   }, []);
 
   const parTable = new Map<string, Commande>((data?.ouvertes ?? []).map((c) => [c.tableId, c]));
@@ -56,6 +58,11 @@ export function ServicePage() {
                   </span>
                 </span>
                 {!c && <Badge>Libre · {t.places} places</Badge>}
+                {!c && data.prochaines.get(t.id) && (
+                  <span className="text-sm text-prune">
+                    Résa {data.prochaines.get(t.id)!.heure} · {data.prochaines.get(t.id)!.nom} {data.prochaines.get(t.id)!.personnes}
+                  </span>
+                )}
                 {c && statut === 'prete' && <Badge ton="conforme">{aServir} à servir</Badge>}
                 {c && statut !== 'prete' && <Badge ton="afaire">{statut === 'servie' ? 'Tout servi' : statut === 'vide' || statut === 'brouillon' ? 'Commande en cours' : 'En préparation'}</Badge>}
                 {c && total > 0 && <span className="tabular mt-auto text-sm text-muted">{prix(total)}</span>}
@@ -66,4 +73,16 @@ export function ServicePage() {
       </ul>
     </div>
   );
+}
+
+/** Pour chaque table, la prochaine réservation confirmée du jour qui la tient encore ou va la tenir. */
+function prochainesReservations(duJour: Reservation[], maintenant: Date): Map<string, Reservation> {
+  const minutes = maintenant.getHours() * 60 + maintenant.getMinutes();
+  const enMinutes = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3));
+  const res = new Map<string, Reservation>();
+  for (const r of [...duJour].sort((a, b) => a.heure.localeCompare(b.heure))) {
+    if (!r.tableId || r.statut !== 'confirmee' || res.has(r.tableId)) continue;
+    if (enMinutes(r.heure) + DUREE_TABLE_MIN > minutes) res.set(r.tableId, r);
+  }
+  return res;
 }
